@@ -17,7 +17,8 @@
     "render:logo-reveal": "remotion render LogoRevealVideo out/logo-reveal.mp4",
     "render:end-card": "remotion still EndCardGenerator out/end-card.png --frame=0",
     "render:thumbnail": "remotion still VideoThumbnail out/thumbnail.png --frame=0",
-    "build": "remotion bundle"
+    "build": "remotion bundle",
+    "render:lakebase-rt": "remotion still LakebaseRTCarousel out/lakebase-rt/slide-0.png --frame=0 --scale=2 && remotion still LakebaseRTCarousel out/lakebase-rt/slide-1.png --frame=1 --scale=2 && remotion still LakebaseRTCarousel out/lakebase-rt/slide-2.png --frame=2 --scale=2 && remotion still LakebaseRTCarousel out/lakebase-rt/slide-3.png --frame=3 --scale=2 && remotion still LakebaseRTCarousel out/lakebase-rt/slide-4.png --frame=4 --scale=2 && remotion still LakebaseRTCarousel out/lakebase-rt/slide-5.png --frame=5 --scale=2"
   },
   "dependencies": {
     "@remotion/cli": "4.0.408",
