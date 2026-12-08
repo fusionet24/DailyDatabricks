@@ -13,6 +13,7 @@ import { DeltaRSIntroCarousel } from "./DeltaRSIntroCarousel";
 import { DeltaRSCodeCarousel } from "./DeltaRSCodeCarousel";
 import { DeltaRSComparisonCarousel } from "./DeltaRSComparisonCarousel";
 import { TransactionsCarousel } from "./TransactionsCarousel";
+import { LakebaseRTCarousel } from "./LakebaseRTCarousel";
 import { DeltaRSVideo } from "./DeltaRSVideo";
 import { LogoRevealVideo } from "./LogoRevealVideo";
 import { EndCardGenerator } from "./EndCardGenerator";
@@ -141,6 +142,14 @@ export const RemotionRoot: React.FC = () => {
       <Composition
         id="TransactionsCarousel"
         component={TransactionsCarousel}
+        durationInFrames={CAROUSEL_CONFIG.totalSlides}
+        fps={CAROUSEL_CONFIG.fps}
+        width={CAROUSEL_CONFIG.width}
+        height={CAROUSEL_CONFIG.height}
+      />
+      <Composition
+        id="LakebaseRTCarousel"
+        component={LakebaseRTCarousel}
         durationInFrames={CAROUSEL_CONFIG.totalSlides}
         fps={CAROUSEL_CONFIG.fps}
         width={CAROUSEL_CONFIG.width}
