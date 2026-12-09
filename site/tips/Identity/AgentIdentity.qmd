@@ -1,0 +1,252 @@
+---
+title: "Give every agent its own identity on Databricks"
+description: "Stop sharing one token across your agents. Give each agent a service principal, let it sign in without secrets through workload identity federation, decide when it should act as the user instead, and govern and audit it all in Unity Catalog."
+date-modified: "09/12/2026"
+date-format: "DD/MM/YYYY"
+categories: [Identity, AI, Agents, Unity Catalog]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - identity
+    - ai-agents
+    - unity-catalog
+    - oauth
+    - security
+    - tips
+draft: true
+---
+
+## Summary
+
+-   Give every agent its own service principal. One agent, one identity, one set of grants, and one thing to revoke.
+-   Let agents that run outside Databricks sign in with a short-lived token from their own platform through a workload identity federation policy. No client secrets to share.
+-   For agents that run on Databricks, choose between the app's own identity and acting on behalf of the user. Unity Catalog enforces whichever identity you pick, row filters included, and the audit log records both the agent and the human.
+
+::: {.callout-warning title="Untested draft" appearance="simple"}
+The code and commands in this post follow the current Azure Databricks documentation but have not been run against a workspace yet. Several features are in preview, so check the status table below before you rely on them.
+:::
+
+## The problem
+
+Most agents today borrow someone else's badge. They run with a developer's personal access token, or a whole team's agents share one service principal. When something goes wrong you can't tell which agent did it, every agent has the union of everyone's permissions, and cutting one off means rotating a key that all the others use.
+
+Anthropic and others have proposed an OAuth extension to fix this outside Databricks: the [Workload Authorization Grant](https://claude.com/resources/articles/workload-authorization-grant) (WAG). Each agent gets a short-lived credential from its platform, and the system it calls swaps that credential for an access token scoped to that one agent. I wrote about the ideas behind it, and what it leaves out, on [My Year In Data](https://www.myyearindata.com/posts/agentic-identity-wag/index.html). This post is the practical half: how to get the same properties on Databricks today.
+
+## What's GA and what's preview
+
+As of December 2026:
+
+| Feature | What it gives an agent | Status |
+|---|---|---|
+| Service principals and Unity Catalog grants | Its own identity and least-privilege access | GA |
+| OAuth token federation, including workload identity federation | Secretless sign-in with a token from a trusted issuer | GA since August 2025 |
+| Databricks Apps app authorization | An automatic service principal per app | GA |
+| Databricks Apps user authorization (on-behalf-of-user) | Acts as the signed-in user, with their UC permissions | Public Preview, a workspace admin must enable it |
+| Model Serving on-behalf-of-user | The same, for agents served from Model Serving | Public Preview |
+| `system.access.audit` system table | Who did what, including `identity_metadata` | Public Preview |
+| Unity Gateway contextual service policies | Allow, deny or ask for approval on agent tool calls | Beta |
+| Context attributes for ABAC, such as "this request came from an agent" | Policies that treat agent traffic differently | Announced, preview "soon" |
+
+::: {.callout-note title="Does Databricks accept a WAG?" appearance="simple"}
+Not directly, as far as the public docs say today. A WAG is a JWT sent with the JWT bearer grant (`urn:ietf:params:oauth:grant-type:jwt-bearer`) and a header type of `oauth-wag+jwt`. Databricks token federation uses OAuth token exchange (`urn:ietf:params:oauth:grant-type:token-exchange`) with an ordinary OIDC JWT. The model is the same, a trusted issuer vouches for a workload and you get back a short-lived token, but you can't hand a WAG straight to Databricks yet. Identity providers such as Okta are adding WAG support, and one can sit in the middle and issue the OIDC token that Databricks expects.
+:::
+
+## Before you begin
+
+You need the following:
+
+-   An Azure Databricks workspace with Unity Catalog, and a SQL warehouse.
+-   Account admin rights to create service principals and federation policies.
+-   Permission to create a schema in a catalog. This guide uses `main`.
+
+## Seed some data
+
+The Unity Catalog samples are read-only, so copy a slice of TPC-H customers into a schema you own. Each customer gets a region, which the row filter later uses.
+
+``` sql
+CREATE SCHEMA IF NOT EXISTS main.agent_identity_demo;
+
+CREATE OR REPLACE TABLE main.agent_identity_demo.customers AS
+SELECT
+  c.c_custkey    AS customer_id,
+  c.c_name       AS customer_name,
+  c.c_phone      AS phone,
+  c.c_acctbal    AS account_balance,
+  c.c_mktsegment AS segment,
+  r.r_name       AS region
+FROM samples.tpch.customer c
+JOIN samples.tpch.nation   n ON c.c_nationkey = n.n_nationkey
+JOIN samples.tpch.region   r ON n.n_regionkey = r.r_regionkey;
+```
+
+## One service principal per agent
+
+Create a service principal for each agent, not one for all of them. Name it after the agent so that the audit log reads well. In the account console, go to **User management**, then **Service principals**, then **Add service principal**, and assign it to your workspace. Or use the CLI:
+
+``` bash
+databricks account service-principals create --display-name "agent-emea-account-summariser"
+```
+
+Note two values from the output. The `applicationId` is a UUID that Unity Catalog uses as the principal's name. The `id` is a numeric ID that the federation policy needs.
+
+Grant the agent only what it needs. Wrap a service principal's application ID in backticks:
+
+``` sql
+GRANT USE CATALOG ON CATALOG main TO `<application-id>`;
+GRANT USE SCHEMA  ON SCHEMA  main.agent_identity_demo TO `<application-id>`;
+GRANT SELECT      ON TABLE   main.agent_identity_demo.customers TO `<application-id>`;
+```
+
+The agent also needs **Can use** on the SQL warehouse.
+
+::: {.callout-tip title="Pro Tip" appearance="simple"}
+Put agent service principals into groups such as `agents_emea`, and grant to the group. Then a new agent inherits the right access, and removing an agent from the group takes it away without touching any other agent.
+:::
+
+## Sign in without a secret
+
+An OAuth secret for every agent is just a shared key with better manners. A workload identity federation policy lets the agent present a short-lived JWT from an issuer you trust, and Databricks exchanges it for a Databricks token for that one service principal.
+
+The policy pins three things: who issued the token, who it was meant for, and which workload it names. The issuer below is a placeholder for whatever issues your agent's identity, such as your identity provider or the agent platform.
+
+``` bash
+databricks account service-principal-federation-policy create ${SERVICE_PRINCIPAL_NUMERIC_ID} --json \
+'{
+  "oidc_policy": {
+    "issuer": "https://idp.example.com/oidc",
+    "audiences": ["databricks"],
+    "subject": "agent:emea-account-summariser"
+  }
+}'
+```
+
+The agent exchanges its token at the workspace's token endpoint:
+
+``` bash
+curl --request POST https://<workspace-host>/oidc/v1/token \
+  --data "client_id=<application-id>" \
+  --data "subject_token=${AGENT_JWT}" \
+  --data 'subject_token_type=urn:ietf:params:oauth:token-type:jwt' \
+  --data 'grant_type=urn:ietf:params:oauth:grant-type:token-exchange' \
+  --data 'scope=all-apis'
+```
+
+The Databricks SDKs and CLI can do the exchange for you. Set these environment variables and any SDK client picks them up:
+
+``` bash
+export DATABRICKS_HOST=https://<workspace-host>
+export DATABRICKS_CLIENT_ID=<application-id>
+export DATABRICKS_AUTH_TYPE=env-oidc
+export DATABRICKS_OIDC_TOKEN=${AGENT_JWT}
+```
+
+Each policy checks the `subject`, so a token issued to a different agent can't sign in as this one. A service principal can have up to 20 federation policies, and tokens must be signed with RS256 or ES256.
+
+## Agents that run on Databricks
+
+If the agent runs as a Databricks App, you choose between two identities. You can use both in one agent.
+
+| | App authorization | User authorization (on-behalf-of-user) |
+|---|---|---|
+| Who Unity Catalog sees | The app's own service principal | The person using the app |
+| Row filters and column masks | Evaluated for the app | Evaluated for each user |
+| Good for | Background work, shared reference data, calls to external services | Anything where different users should see different data |
+| Status | GA | Public Preview |
+
+**App authorization** needs no code. Databricks creates a service principal when you create the app and deletes it when you delete the app. Find its ID on the app's **Authorization** tab and grant it access just as above.
+
+**User authorization** forwards the user's token, downscoped to the scopes you declare. In a bundle, declare the scopes on the app:
+
+``` yaml
+user_api_scopes:
+  - sql
+```
+
+Then build the user's client inside the request handler, not at start-up, because there is no user until a request arrives. With the agent template:
+
+``` python
+from agent_server.utils import get_user_workspace_client
+
+# Inside invoke or stream, never in __init__
+user_client = get_user_workspace_client()
+print(user_client.current_user.me().user_name)
+```
+
+::: {.callout-warning title="Silent fallback" appearance="simple"}
+If the forwarded token is missing, `get_user_workspace_client()` falls back to the app's service principal without raising an error. Test with a second user, and if `current_user.me()` returns a UUID instead of an email address, you are running as the app, not the user.
+:::
+
+## Make Unity Catalog agent-aware
+
+Grants decide whether an agent can read a table. Row filters decide which rows it sees. Because each agent has its own principal and group, the filter can treat agents differently from people:
+
+``` sql
+CREATE OR REPLACE FUNCTION main.agent_identity_demo.region_filter(region STRING)
+RETURN CASE
+  WHEN is_account_group_member('agents_emea') THEN region = 'EUROPE'
+  WHEN is_account_group_member('agents_amer') THEN region = 'AMERICA'
+  ELSE TRUE
+END;
+
+ALTER TABLE main.agent_identity_demo.customers
+  SET ROW FILTER main.agent_identity_demo.region_filter ON (region);
+```
+
+Now the EMEA agent only sees European customers, the Americas agent only sees American ones, and people see everything their own grants allow. Keep the logic simple: the filter runs on every query.
+
+With user authorization, the filter sees the user, not the agent. That is usually what you want, because the agent should never see more than the person who asked. If you need a rule such as "a person sees this, but not when they ask through an agent", that is what the announced context attributes are for. Until they arrive, use app authorization with a dedicated service principal for those cases.
+
+::: {.callout-note title="MCP services are securables too" appearance="simple"}
+MCP services registered in Unity Gateway are Unity Catalog securables. A caller needs `EXECUTE` on the service as well as `USE CATALOG` and `USE SCHEMA` on its parents, so the same per-agent grants carry over to the tools your agents call.
+:::
+
+## Audit the agent and the human
+
+Every action lands in `system.access.audit`. The `identity_metadata` column separates the identity that started an action (`run_by`) from the identity it was authorized as (`run_as`), and names the app or OAuth client that acted (`acting_resource`).
+
+``` sql
+SELECT
+  event_time,
+  identity_metadata.run_by,
+  identity_metadata.run_as,
+  identity_metadata.acting_resource_display_name AS acting_app,
+  action_name,
+  request_params['full_name_arg'] AS securable
+FROM system.access.audit
+WHERE event_date >= current_date() - INTERVAL 7 DAYS
+  AND service_name = 'unityCatalog'
+  AND request_params['full_name_arg'] LIKE 'main.agent_identity_demo.%'
+ORDER BY event_time DESC;
+```
+
+A query from the EMEA agent shows its application ID. A query through an app with user authorization shows the user, with the app as the acting resource. You can now answer "which agent touched this table, and for whom?"
+
+## Revoke one agent
+
+Because nothing is shared, cutting off one agent leaves the others running. Pick the smallest step that does the job:
+
+-   Delete its federation policy to stop new sign-ins. Tokens it already holds stay valid until they expire, which for Databricks OAuth tokens is about an hour.
+-   Remove it from its agent group, or `REVOKE` its grants, to take away data access.
+-   Deactivate or delete the service principal to remove it entirely.
+
+## Clean up
+
+``` sql
+DROP SCHEMA main.agent_identity_demo CASCADE;
+```
+
+Then delete the demo service principals and their federation policies in the account console.
+
+## References & Further Reading
+
+-   [Who Goes There? Agentic Identity and the Workload Authorization Grant](https://www.myyearindata.com/posts/agentic-identity-wag/index.html) on My Year In Data
+-   [Workload Authorization Grant](https://claude.com/resources/articles/workload-authorization-grant), Anthropic
+-   [draft-carleton-workload-authz-grant](https://datatracker.ietf.org/doc/draft-carleton-workload-authz-grant/), IETF
+-   [Authenticate access to Azure Databricks using OAuth token federation](https://learn.microsoft.com/azure/databricks/dev-tools/auth/oauth-federation)
+-   [Configure a federation policy](https://learn.microsoft.com/azure/databricks/dev-tools/auth/oauth-federation-policy)
+-   [Authenticate with an identity provider token](https://learn.microsoft.com/azure/databricks/dev-tools/auth/oauth-federation-exchange)
+-   [Authentication for AI agents](https://learn.microsoft.com/azure/databricks/agents/custom-agents/agent-authentication)
+-   [Configure authorization in a Databricks app](https://learn.microsoft.com/azure/databricks/dev-tools/databricks-apps/auth)
+-   [Audit log system table reference](https://learn.microsoft.com/azure/databricks/admin/system-tables/audit-logs)
+-   [What's new with Unity Catalog at Data + AI Summit 2026](https://www.databricks.com/blog/whats-new-unity-catalog-data-ai-summit-2026)
