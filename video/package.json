@@ -2,6 +2,7 @@
   "name": "dailydatabricks-video",
   "version": "1.0.0",
   "description": "DailyDatabricks marketing videos built with Remotion",
+  "license": "SEE LICENSE IN ../LICENSE",
   "scripts": {
     "studio": "remotion studio",
     "render": "remotion render DeltaMetadataLogging out/delta-metadata-video.mp4",
