@@ -1,7 +1,8 @@
 ---
 title: "IPython Events"
 description: "Learn how to implement smart logging, automated DataFrame validation, and cross-language monitoring in Databricks using IPython events. Perfect for data engineers looking to next level capabilities to their notebooks."
-date: "12/01/2024"
+date: "2024-12-01"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [Databricks, Python, Tips,Decembricks]
 toc: true
@@ -59,7 +60,7 @@ Result:
 
 ``` python
 ipython = get_ipython()
-ipython.events.register('pre_run_cell', lambda: print()"Hello From DailyDatabricks"))
+ipython.events.register('pre_run_cell', lambda info: print("Hello From DailyDatabricks"))
 ```
 
 ![](Assets/ipythonEvents_example.jpg)
@@ -97,15 +98,17 @@ def logging_pre(info):
     except Exception:
         info.raw_cell = ''
 
-def logging_post(info):
+def logging_post(result):
     try:
-        print(f"Debug Logging to Console or Your Preferened Logging tool. Cell successfully executed: {info.raw_cell}")
+        print(f"Debug Logging to Console or Your Preferened Logging tool. Cell executed: {result.info.raw_cell}")
     except Exception:
-        info.raw_cell = ''
+        result.info.raw_cell = ''
 ```
 
 ::: {.callout-caution title="Available Context Information" appearance="simple"}
-The `info` object provides rich context about cell execution: - `raw_cell`: The cell's source code - `store_history`: Whether this execution is stored in history - `silent`: If True, suppress all output - `cell_id`: Unique identifier for the cell - `shell_futures`: Future statements in the cell
+The `info` object provides rich context about cell execution: - `raw_cell`: The cell's source code - `store_history`: Whether this execution is stored in history - `silent`: If True, avoid side effects such as displaying results - `cell_id`: Unique identifier for the cell - `shell_futures`: Whether `__future__` imports are shared with the rest of the notebook
+
+The `post_run_cell` callback receives the execution result instead, and `result.info` holds the same object.
 :::
 
 ## Advanced Use Case: DataFrame Validation
@@ -114,6 +117,8 @@ The `info` object provides rich context about cell execution: - `raw_cell`: The 
 One powerful application is automatically tracking DataFrame counts before and after transformations:
 
 ``` python
+from pyspark.sql import DataFrame
+
 def inspect_spark_dataframes(code_namespace):
     """
     Inspects a given namespace for Spark DataFrames and prints their counts.
@@ -149,12 +154,15 @@ Here are some other useful patterns you can implement:
 1.  **Performance Monitoring**:
 
 ``` python
+import time
+
 def performance_pre(info):
     info.start_time = time.time()
 
-def performance_post(info):
-    duration = time.time() - info.start_time
-    print(f"Cell execution took {duration:.2f} seconds")
+def performance_post(result):
+    if hasattr(result.info, 'start_time'):  # Not set for the cell that registers the events
+        duration = time.time() - result.info.start_time
+        print(f"Cell execution took {duration:.2f} seconds")
 ```
 
 2.  **Memory Usage Tracking**:
@@ -163,7 +171,8 @@ def performance_post(info):
 def memory_tracking(info):
     from pyspark.sql import SparkSession
     spark = SparkSession.builder.getOrCreate()
-    print(spark.sparkContext.statusTracker().getExecutorMetrics())
+    # Maximum and remaining storage memory per executor. Needs compute with dedicated access mode
+    print(spark.sparkContext._jsc.sc().getExecutorMemoryStatus())
 ```
 
 ## Further Reading

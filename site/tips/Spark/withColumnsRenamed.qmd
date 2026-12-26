@@ -1,7 +1,8 @@
 ---
 title: "Rename Multiple Columns in PySpark with withColumnsRenamed()"
 description: "Renaming columns one at a time with .withColumnRenamed() in a loop stacks nested plan nodes and slows Spark's optimizer. Use .withColumnsRenamed() to apply all renames in a single pass with one clean plan node."
-date-modified: "02/19/2026"
+date: "2026-02-19"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [pyspark, performance, Spark]
 toc: true
@@ -240,7 +241,7 @@ The key difference is that `.withColumnsRenamed()` works with strings only, no `
 -   **snake_case conversion**: Teams following Python naming conventions
 -   **Abbreviation expansion**: Improved readability and self-documenting schemas
 -   **Prefix/suffix stripping**: Vendor data normalisation
--   **Special character removal**: Compatibility with downstream systems (Parquet, Delta, BI tools that choke on dots, dollar signs, or hyphens in column names)
+-   **Special character removal**: Compatibility with downstream systems (BI tools that choke on dots, dollar signs, or hyphens in column names)
 
 # References & Further Reading
 

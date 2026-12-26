@@ -1,7 +1,8 @@
 ---
 title: "Custom IPython Magics in Databricks"
 description: "Unlock the power of custom IPython magics in Databricks to streamline your data engineering workflows. Learn how to create line and cell magics that simplify common tasks like checking cluster configurations, analyzing SQL execution plans, and monitoring notebook context. Perfect for data engineers and analysts looking to boost their productivity with practical, reusable code snippets"
-date: "12/08/2024"
+date: "2024-12-08"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [Databricks, Python, Tips,Decembricks]
 toc: true
@@ -55,7 +56,7 @@ from IPython.core.magic import (register_line_magic,register_cell_magic,register
 
 ```python
     @register_line_magic
-    def my_line_magic(self, line):
+    def my_line_magic(line):
         """Simple line magic that processes input after the command."""
         return f"You passed: {line}"
 
@@ -68,7 +69,7 @@ Example Usage
 ## Cell Magic
 ```python
     @register_cell_magic
-    def my_cell_magic(self, line, cell):
+    def my_cell_magic(line, cell):
         """Cell magic that processes both command line and cell content."""
         return f"Command line: {line}\nCell contents:\n{cell}"
 ```
@@ -165,21 +166,15 @@ def show_tables(line):
 ### 3. SQL Execution Plan Magic
 
 ```python
-@register_line_magic
-def explain_sql(line):
+@register_line_cell_magic
+def explain_sql(line, cell=None):
     """
     Explain the Spark execution plan for a given SQL query.
     Usage: %explain_sql SELECT * FROM my_table
     """
-@register_cell_magic
-def explain_sql(line, cell):
-    """
-    Explain the Spark execution plan for a given SQL query.
-    Usage: %explain_sql SELECT * FROM my_table
-    """
-    query = cell.strip()
+    query = (cell or line).strip()
     df = spark.sql(query)
-    print(df._jdf.queryExecution().simpleString())
+    df.explain()
 ```
 
 ## 4. Notebook Context Magic
@@ -210,37 +205,37 @@ from IPython.core.magic import (register_line_magic,register_cell_magic,register
 
 def logging_pre(info):
 
-    try:
+    try:
 
-        print("Debug Logging to Notebook" )
+        print("Debug Logging to Notebook" )
 
-        print(info.__dict__)
+        print(info.__dict__)
 
-    except Exception:
+    except Exception:
 
-        info.raw_cell = ''
+        info.raw_cell = ''
 
-def logging_post(info):
+def logging_post(result):
 
-    try:
+    try:
 
-        print("Debug Logging to Notebook cell succesfully executed:", info.raw_cell)
+        print("Debug Logging to Notebook cell executed:", result.info.raw_cell)
 
-        print(info.__dict__)
+        print(result.__dict__)
 
-    except Exception:
+    except Exception:
 
-        info.raw_cell = ''
+        result.info.raw_cell = ''
 
-@register_line_cell_magic
+@register_line_magic
 
 def enable_debug_logging(line):
     #Line could include logging level etc
-    ipython = get_ipython()
+    ipython = get_ipython()
 
-    ipython.events.register('pre_run_cell', logging_pre)
+    ipython.events.register('pre_run_cell', logging_pre)
 
-    ipython.events.register('post_run_cell', logging_post)
+    ipython.events.register('post_run_cell', logging_post)
 ```
 Usage:
 
@@ -258,7 +253,7 @@ Usage:
 
 ## Loading Custom Magics
 
-To use your custom magics, create a Python module (e.g., `custom_magics.py`) and load it in your notebook:
+To use your custom magics, create a Python module (e.g., `custom_magics.py`) with a `load_ipython_extension` function that registers them, and load it in your notebook:
 
 ```python
 %load_ext custom_magics
@@ -270,8 +265,8 @@ You can also create classes of magics, see the [documentation](https://ipython.r
 You can also register them directly in code
 ```python
 ip = get_ipython()
-#e.g. ip.register_magics(<magic_function>)
-ip.register_magics(my_flexible_magic)
+#e.g. ip.register_magic_function(<magic_function>, <magic_kind>)
+ip.register_magic_function(my_flexible_magic, 'line_cell')
 ```
 
 
@@ -281,5 +276,5 @@ Custom IPython magics can streamline your Databricks workflow by automating comm
 
 ## Further Reading
 - [Official IPython Magic Documentation](https://ipython.readthedocs.io/en/stable/config/custommagics.html)
-- [Databricks Notebook Content](content.qmd)
+- [Databricks Notebook Context](context.qmd)
 

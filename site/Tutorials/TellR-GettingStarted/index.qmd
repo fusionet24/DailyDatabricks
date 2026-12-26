@@ -2,7 +2,8 @@
 title: "Getting Started with TellR: AI-Powered Slides from Databricks"
 subtitle: "Generate presentation-ready slides from the Bakehouse sample dataset using TellR"
 description: "Learn how to install and use TellR, an agentic Databricks App that turns your data into interactive slide decks through natural language."
-date-modified: "01/31/2026"
+date: "2026-01-31"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [TellR, Databricks Apps, AI, Tutorials]
 image: Assets/tellr-landing-page.png
@@ -38,7 +39,7 @@ All the code in this tutorial post is rendered against a Databricks workspace be
 -   **TellR** is an open-source Databricks App that generates interactive slide decks from your data using natural language
 -   You'll install TellR, connect it to the **Bakehouse** sample dataset in Unity Catalog, and create your first presentation
 -   We'll create a custom **DailyDatabricks** slide style and a **profile** that ties together a Genie space, style, and deck prompt
--   TellR queries your data through **Genie spaces**, respecting Unity Catalog permissions automatically
+-   TellR queries your data through **Genie spaces** (now called **Genie Agents**), respecting Unity Catalog permissions automatically
 -   Slides are rendered as interactive HTML with **Chart.js** visualizations and can be exported to PDF
 
 ## Video Walkthrough
@@ -107,7 +108,7 @@ spark.table("samples.bakehouse.sales_transactions").printSchema()
 Open a new notebook in your Databricks workspace and run the following cells:
 
 ``` python
-%pip install --upgrade databricks-tellr databricks-sdk==0.73.0
+%pip install --upgrade databricks-tellr databricks-sdk==0.96.0
 dbutils.library.restartPython()
 ```
 
@@ -139,7 +140,7 @@ Config: host=<workspace_url>, auth_type=runtime
 
 This means **On Behalf Of (OBO) authentication** is not enabled for your workspace. Databricks Apps require this feature so the app can act on behalf of the logged-in user when accessing data through Unity Catalog.
 
-To resolve this, a workspace administrator needs to enable the **On Behalf Of auth** setting for Databricks Apps. See the screenshot below for where to find this in the admin console.
+To resolve this, a workspace administrator needs to allow user authorization for Databricks Apps. Go to **Settings** \> **Development** and, under **Apps**, check the **Restrict OAuth scopes for apps to selected values** setting: the default, **All APIs (\*)**, allows it and **None** disables it. The screenshot below shows the setting from when the feature was still in Public Preview.
 
 ![Enabling On Behalf Of authentication for Databricks Apps](Assets/ENable%20On%20Behalf%20of.png)
 :::
@@ -148,11 +149,11 @@ To resolve this, a workspace administrator needs to enable the **On Behalf Of au
 
 ## Step 2: Verify the Lakebase
 
-After installation completes, TellR creates a **Lakebase** (a managed PostgreSQL database) to store its application data. You can verify it was created successfully by navigating to **SQL Warehouses** in your workspace and checking for the `tellr-db` instance.
+After installation completes, TellR creates a **Lakebase** (a managed PostgreSQL database) to store its application data. You can verify it was created successfully by opening **Lakebase Postgres** from the app switcher in your workspace and checking for the `tellr-db` project.
 
 ![The tellr-db Lakebase is created and available](Assets/LakebaseDatabaseIsCreated.png)
 
-The Lakebase should show a status of **Available** with PostgreSQL version 16. This is where TellR stores profiles, slide styles, history, and other app configuration.
+The project should show an **Active** compute with PostgreSQL version 17 (the screenshot shows an older Provisioned instance with version 16). This is where TellR stores profiles, slide styles, history, and other app configuration.
 
 ## Step 3: Authorize the App
 
@@ -165,23 +166,28 @@ Review the requested permissions:
 -   **Read Unity Catalog tables** — so TellR can query your data through Genie spaces
 -   **Read Unity Catalog schemas** and **catalogs** — for data discovery
 -   **Manage your model serving endpoints** — TellR uses a Foundation Model endpoint for slide generation
+-   **AI Gateway**, **Unity Catalog connections**, and **external MCP servers** — newer TellR versions also request these, so they aren't in the screenshot
 
 Click **Authorize** to proceed.
 
 ## Step 4: Explore TellR
 
-Once authorized, you'll land on the TellR help page. This gives you an overview of the app's features and navigation.
+Once authorized, you'll land on the slide generator. The **Help** page gives you an overview of the app's features and navigation.
 
 ![TellR landing page](Assets/tellr-landing-page.png)
 
-The top navigation bar provides access to:
+::: {.callout-note title="TellR's Interface Has Changed" appearance="simple"}
+The screenshots in this tutorial show TellR from January 2026. The current release (0.7.0) has a left sidebar instead of the top navigation bar, and an **Agent Config** bar instead of the profile wizard. The steps below use the current names.
+:::
 
--   **Generator** — The main chat interface for creating slides
--   **History** — Previously generated slide decks
--   **Profiles** — Configuration profiles that bundle data sources, styles, and prompts
--   **Deck Prompts** — Pre-built prompt templates for specific presentation types
--   **Slide Styles** — Visual styling rules for slide generation
--   **Help** — The overview page you're looking at
+The left sidebar provides access to the pages below. The last four are under **Configure**:
+
+-   **New Deck** — The main chat interface for creating slides
+-   **View All Decks** — Previously generated slide decks
+-   **Agent profiles** — Configuration profiles that bundle data sources, styles, and prompts
+-   **Deck prompts** — Pre-built prompt templates for specific presentation types
+-   **Slide styles** — Visual styling rules for slide generation
+-   **Help** — The overview page in the screenshot
 
 Before we can generate slides, we need to set up three things: a **Genie space** for our data, a **custom slide style**, and a **profile** that ties them together.
 
@@ -189,8 +195,8 @@ Before we can generate slides, we need to set up three things: a **Genie space**
 
 TellR queries your data through Genie spaces. We need to create one for the Bakehouse dataset.
 
-1.  In your Databricks workspace, go to **Genie** in the left sidebar
-2.  Click **New Genie space**
+1.  In your Databricks workspace, go to **Genie Agents** in the left sidebar
+2.  Click **New** in the upper-right corner
 3.  In the **Connect your data** dialog, navigate to `All catalogs` \> `samples` \> `bakehouse`
 
 ![Navigating to the Bakehouse schema in the Genie space creator](Assets/create_genie_space.png)
@@ -209,8 +215,8 @@ The more descriptive your Genie space instructions are, the better TellR will un
 
 Before creating a profile, let's set up a custom slide style. TellR comes with a **System Default** style, but you can create your own to match your branding.
 
-1.  In TellR, click **Slide Styles** in the top navigation
-2.  Click **+ Create Style**
+1.  In TellR, click **Configure** \> **Slide styles** in the left sidebar
+2.  Click **New Style**
 3.  Give it a name — we'll use **DailyDatabricks** for this example
 4.  Define the style content with your brand colours, typography, spacing, and chart palette
 
@@ -220,22 +226,22 @@ The style content is a text-based specification that controls typography, colour
 
 ## Step 7: Create a Profile
 
-A **profile** bundles together a Genie space, slide style, and deck prompt into a reusable configuration. The profile creation wizard walks you through five steps.
+A **profile** bundles together a Genie space, slide style, and deck prompt into a reusable configuration. You choose these in the **Agent Config** bar of a new deck and then save them as a profile. The screenshots show the five-step wizard from earlier versions.
 
 ### Step 7.1: Basic Info
 
-Click **Profiles** in the top navigation, then **+ Create Profile**. Give your profile a name — we'll call ours **BakeHouse**.
+Click **New Deck** in the left sidebar and open the **Agent Config** bar. You'll name your profile when you save it in Step 7.5 — we'll call ours **BakeHouse**.
 
 ![Step 1: Enter profile name and description](Assets/createBakehouse.png)
 
 ### Step 7.2: Select Genie Space
 
-Choose the Genie space you created in Step 5. This tells TellR where to pull data from when generating slides.
+Click **Other tools** \> **+ Genie Agent** and choose the Genie space you created in Step 5. This tells TellR where to pull data from when generating slides.
 
 ![Step 2: Select the Genie space for your profile](Assets/create_profile_bakehouse_secltion.png)
 
 ::: {.callout-tip title="Data Description" appearance="simple"}
-Fill in the **Data Description (for AI Agent)** field to give TellR's AI context about what your data represents. This helps it generate more relevant slide narratives.
+Fill in the **Description** field to give TellR's AI context about what your data represents. This helps it decide when to query the Genie space.
 :::
 
 ### Step 7.3: Select Slide Style
@@ -252,34 +258,34 @@ Choose a deck prompt template that matches the type of presentation you want to 
 
 ### Step 7.5: Review and Save
 
-Review your profile settings and save. You can always come back to edit these later.
+Review your settings, click **Save as Profile**, and enter the profile name. You can always load the profile and adjust these later.
 
 ## Step 8: Review Your Profile
 
-After creation, you can view your profile details at any time by clicking on it in the Profiles tab. This shows the complete configuration at a glance.
+After creation, you can view your profile details at any time by expanding it on the **Agent profiles** page. This shows the complete configuration at a glance.
 
 ![Viewing the BakeHouse profile configuration](Assets/View%20Profile%20Information.png)
 
 Notice the profile shows:
 
--   **Genie Space** — linked to the Bakehouse data
+-   **Genie Space** — linked to the Bakehouse data (now listed under **Tools**)
 -   **Slide Style** — DailyDatabricks
 -   **Deck Prompt** — Quarterly Business Review
--   **AI Infrastructure** — the Foundation Model endpoint being used (in this case, `databricks-claude-sonnet-4-5` with temperature 0.7)
+-   **AI Infrastructure** — the Foundation Model endpoint being used (in this case, `databricks-claude-sonnet-4-5` with temperature 0.7); newer versions no longer show this
 
 ::: {.callout-tip title="Editing a Profile" appearance="simple"}
-Click the **Edit** button at the top of the profile view to modify any setting. You can change the Genie space, swap styles, or switch deck prompts without creating a new profile.
+To change the Genie space, swap styles, or switch deck prompts, load the profile in the **Agent Config** bar, make your changes, and save them as a new profile.
 :::
 
 ## Step 9: Generate Your Slides
 
-Now for the main event. Make sure your **BakeHouse** profile is selected in the top-right dropdown, then navigate to the **Generator** tab.
+Now for the main event. Click **New Deck** and make sure your **BakeHouse** profile is loaded: use **Load Profile** in the **Agent Config** bar.
 
 Type a prompt describing the presentation you want. For example:
 
 > Generate the slides to help me understand the current state of the art and our position for the next FY. We need to think prescriptive.
 
-TellR will begin querying your Genie space and generating slides. You can watch the process in the chat panel — it makes multiple calls to `query_genie_space` to gather the data it needs.
+TellR will begin querying your Genie space and generating slides. You can watch the process in the chat panel — it puts questions to your Genie space to gather the data it needs (earlier versions, as in the screenshot, show these as calls to `query_genie_space`).
 
 ![TellR generating slides from Bakehouse data via Genie queries](Assets/generator%20of%20slides.png)
 
@@ -298,7 +304,7 @@ The generated deck includes:
 You don't need to get your prompt perfect the first time. TellR supports conversational editing — ask it to change colours, swap chart types, add comparisons, or restructure the narrative. Think of it like chatting with a presentation designer.
 :::
 ::: {.callout-tip title="Verify Your Genie Space Queries" appearance="simple"}
-You can check the actual queries to your Genie space directly by clicking the database link on a slide that will take you to the Databricks UI. This helps validate and verify the AI generated queries being used in TellR.
+You can check the actual queries to your Genie space directly by clicking **Genie Data** in the header, which will take you to the Databricks UI. This helps validate and verify the AI generated queries being used in TellR.
 
 ![The underlying Genie space querying Bakehouse data](Assets/export%20in%20undelrying%20databricks%20genie%20space.png)
 :::
@@ -306,10 +312,12 @@ You can check the actual queries to your Genie space directly by clicking the da
 
 ## Step 10: Export and Share
 
-TellR provides two export options via the **Export** button in the top-right of the slide preview:
+TellR provides four export options via the **Export** button in the top-right of the slide preview:
 
 -   **HTML** — An interactive, self-contained HTML file with live Chart.js visualizations
 -   **PDF** — A static document for traditional distribution
+-   **PowerPoint** — An editable PPTX file
+-   **Google Slides** — An editable presentation in your Google Drive, once an administrator has set up Google OAuth credentials
 
 ::: {.callout-tip title="Example Output" appearance="simple"}
 Here's the actual HTML slide deck generated from the Bakehouse dataset in this tutorial. You can scroll through and interact with the charts:
@@ -334,7 +342,7 @@ TellR respects your Unity Catalog permissions. If you can't see certain data in 
 ::: {.callout-important title="Stop Resources to Avoid Costs" appearance="simple"}
 Once you're finished with this tutorial, make sure you stop the following resources to avoid incurring unnecessary costs:
 
-1.  **Stop the Lakebase** — Navigate to **SQL Warehouses** in your workspace and stop the Lakebase database (`tellr-db`) that was created during installation
+1.  **Let the Lakebase suspend** — You don't need to stop it yourself: the `tellr-db` compute scales to zero after 24 hours without activity by default. If you no longer need it, delete the project from its **Settings** in the **Lakebase Postgres** app, which also removes your TellR profiles and decks
 2.  **Stop the Databricks App** — Go to **Apps**, find the **tellr** app, and stop it
 3.  **Stop the Genie data warehouse** — The Genie space uses an attached SQL warehouse; make sure it is stopped as well
 

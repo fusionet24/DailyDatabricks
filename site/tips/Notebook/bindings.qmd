@@ -2,7 +2,8 @@
 title: "Retrieving Notebook Bindings Dynamically"
 subtitle: "Fetching Run Parameters"
 description: "Learn how to retrieve run parameters. Understand the use of Databricks widgets and dynamically getting the notebook bindings for effective parameter handling."
-date-modified: "12/18/2024"
+date: "2024-05-14"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [notebooks, job parameters]
 toc: true
@@ -32,7 +33,7 @@ Learn More about Notebooks and [Context Objects](context.qmd)
 
 Databricks widgets are UI components that enable users to input parameters interactively when running notebooks. They are essential for parameterizing notebooks and making them more dynamic and reusable.
 
-Widgets can be created using `dbutils.widgets` and their values can be retrieved using `dbutils.widgets.getArguments`. Here is an example of creating and retrieving a widget value:
+Widgets can be created using `dbutils.widgets` and their values can be retrieved using `dbutils.widgets.get`. Here is an example of creating and retrieving a widget value:
 
 ``` python
 dbutils.widgets.text("input", "default")
@@ -78,6 +79,6 @@ Dynamic bindings are particularly useful in the following scenarios:
 ### Links
 
 [Databricks Widgets Documentation](https://docs.databricks.com/notebooks/widgets.html)\
-[Databricks Job Parameters](https://docs.databricks.com/workflows/jobs.html)
+[Databricks Job Parameters](https://docs.databricks.com/aws/en/jobs/job-parameters)
 
-\[Dynamic Run Parameters\] (https://stackoverflow.com/questions/63018871/how-do-you-get-the-run-parameters-and-runid-within-databricks-notebook)
+[Dynamic Run Parameters](https://stackoverflow.com/questions/63018871/how-do-you-get-the-run-parameters-and-runid-within-databricks-notebook)

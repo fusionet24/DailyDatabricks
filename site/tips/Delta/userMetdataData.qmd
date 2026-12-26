@@ -1,7 +1,8 @@
 ---
 title: "Enhancing Delta Tables with Custom Metadata Logging"
 description: "Learn how to leverage Delta Lake custom metadata for better data lineage, governance, and pipeline observability. Includes practical examples and best practices."
-date-modified: "12/02/2024"
+date: "2024-12-02"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [deltalake,Decembricks]
 #image: Assets/delta-metadata.png
@@ -34,7 +35,7 @@ When working with Delta Lake tables in Databricks, one often overlooked but powe
 
 ### Session-Level Configuration
 
-You can configure custom metadata logging for all Delta operations in a Spark session. Here's how to do it in different languages:
+You can configure custom metadata logging for all Delta operations in a Spark session on classic compute. Serverless compute doesn't support this setting, so use the operation-level option there. Here's how to do it in different languages:
 
 ::: panel-tabset
 ## Python
@@ -63,10 +64,12 @@ df.write.format("delta") \
 ## SQL
 
 ``` sql
-SET spark.databricks.delta.commitInfo.userMetadata = 'Global session metadata - Data processed by ETL pipeline v2.1';
+SET spark.databricks.delta.commitInfo.userMetadata = Global session metadata - Data processed by ETL pipeline v2.1;
 ```
 
 ## R
+
+SparkR is deprecated in Databricks Runtime 16.0 and above, and Databricks recommends [migrating to sparklyr](https://learn.microsoft.com/en-us/azure/databricks/sparkr/sparkr-migration).
 
 ``` r
 library(SparkR)
@@ -103,6 +106,8 @@ df.write.format("delta") \
 Track quality metrics and validation results alongside your data:
 
 ``` python
+from pyspark.sql.functions import col
+
 quality_metadata = {
     "null_percentage": df.filter(col("important_field").isNull()).count() / df.count() * 100,
     "distinct_values": df.select("category_field").distinct().count(),

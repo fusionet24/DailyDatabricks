@@ -1,7 +1,8 @@
 ---
 title: "Exploring Databricks Metadata with Spark Catalog and Unity Catalog"
 description: "Learn how to leverage Spark Catalog APIs to programmatically explore and analyze the structure of your Databricks metadata."
-date: "12/09/2024"
+date: "2024-12-09"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [Databricks,"PySpark", "Unity Catalog", "metadata", Decembricks]
 toc: true
@@ -134,8 +135,8 @@ def compute_catalog_diffs(catalog_structure):
            
             # Compute differences
             diffs[f"{cat1} vs {cat2}"] = {
-                'onlyin' + cat1: cat1_paths - cat2_paths,
-                'onlyin' + cat2: cat2_paths - cat1_paths,
+                'only_in_' + cat1: cat1_paths - cat2_paths,
+                'only_in_' + cat2: cat2_paths - cat1_paths,
                 'common': cat1_paths & cat2_paths
             }
    

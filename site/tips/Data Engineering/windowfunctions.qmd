@@ -1,7 +1,8 @@
 ---
 title: "Reusable Window Functions"
 description: "Learn how to define and reuse window specifications across multiple window functions using named windows in Databricks SQL and PySpark."
-date-modified: "12/03/2024"
+date: "2024-12-03"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [deltalake,Decembricks]
 #image: Assets/delta-metadata.png
@@ -52,7 +53,7 @@ SELECT product,
        SUM(sales) OVER monthly_window AS monthly_sales,
        AVG(sales) OVER monthly_window AS avg_monthly_sales
 FROM sales_data
-WINDOW monthly_window AS (PARTITION BY product ORDER BY date)
+WINDOW monthly_window AS (PARTITION BY product, date_trunc('MONTH', date))
 ```
 
 ## PySpark
@@ -61,7 +62,7 @@ WINDOW monthly_window AS (PARTITION BY product ORDER BY date)
 from pyspark.sql import Window
 from pyspark.sql.functions import *
 
-window = Window.partitionBy("product").orderBy("date")
+window = Window.partitionBy("product", date_trunc("month", "date"))
 
 sales_data = sales_data.select(
     "product",

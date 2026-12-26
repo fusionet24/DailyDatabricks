@@ -1,7 +1,8 @@
 ---
 title: "Unlocking the Power of Databricks Magic Commands"
 description: "Discover the magic of Databricks notebooks with built-in commands that boost productivity and streamline your workflow. * Explore a variety of line and cell magics * Leverage commands for timing code execution * Utilize magics for logging and running shell scripts"
-date: "12/11/2024"
+date: "2024-12-11"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [Databricks, Python, Tips,Decembricks]
 toc: true
@@ -31,7 +32,7 @@ Databricks notebooks offer a powerful and flexible environment for data explorat
 -   You can list all available magics with `%lsmagic`
 -   Magics like `%time`, `%%timeit` are useful for timing code execution
 -   Magics like `%logstart`, `%logstop`, `%logstate` help with logging notebook activities
--   Magics like `%sh` and `%perl` allow running shell scripts and code in other languages
+-   Magics like `%sh` and `%%perl` allow running shell scripts and code in other languages
 
 ## Exploring Available Magics
 
@@ -50,7 +51,7 @@ Some of the most commonly used magic commands include:
 -   `%%timeit` - time execution of the whole cell, averaging over multiple runs
 -   `%%capture` - capture the stdout/stderr of the cell
 -   `%%html` - render the cell as HTML
--   `%%sql` - execute contents of cell as SQL in a temporary context
+-   `%sql` - execute contents of cell as SQL in the notebook's execution context
 
 **::: {.callout-note title="Familiar Magics" appearance="simple"}** You're likely already familiar with magics for common languages like `%python`, `%sql`, `%r`, and `%scala`. In this post, we'll focus on some lesser-known but equally powerful magics. :::
 
@@ -109,9 +110,9 @@ df = spark.sql("SELECT * FROM large_table")
 df.count()
 ```
 
-This will log all stdout/stderr output as well as execution metadata to a log file.
+This will log the code of each cell you run to a log file. Add `-o` to log the output values as well, and `-t` to add timestamps.
 
-To stop logging, use `%%logstop`:
+To stop logging, use `%logstop`:
 
 ``` python
 %logstop
@@ -126,8 +127,12 @@ To check the current state of logging, use `%logstate`:
 ```
 
 ```         
-Logging is currently ON
-Log file at: <log_path>.log
+Filename       : ipython_log.py
+Mode           : rotate
+Output logging : False
+Raw input log  : False
+Timestamping   : False
+State          : active
 ```
 
 The Internals of the file look like:
@@ -138,7 +143,7 @@ get_ipython().run_line_magic('logstart', '')
 df = spark.sql("SELECT * FROM default.my_test_delta_table")
 df.count()
 get_ipython().run_line_magic('logstate', '')
-get_ipython().run_cell_magic('logstop', '', '')
+get_ipython().run_line_magic('logstop', '')
 ```
 
 By utilizing these logging magics, you can keep detailed records of your notebook activities. You can expand this to implement your own custom version of the logger magic.
@@ -159,10 +164,10 @@ For example, you can use `%sh` to run a simple bash command:
 echo "Hello from bash!"
 ```
 
-Or use `%perl` to execute a Perl one-liner:
+Or use `%%perl` to execute a Perl one-liner:
 
 ``` perl
-%perl
+%%perl
 print "Hello from Perl!\n";
 ```
 

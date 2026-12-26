@@ -1,7 +1,8 @@
 ---
 title: "From 20 withColumn() Calls to 1 withColumns()"
 description: "Calling .withColumn() in a loop creates a new DataFrame per iteration, bloating your logical plan and slowing down the Catalyst optimizer. Use .withColumns() to apply all transformations in a single pass."
-date-modified: "02/18/2026"
+date: "2026-02-18"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [pyspark, performance, Spark]
 toc: true
@@ -34,7 +35,7 @@ All code in this post is rendered against a Databricks workspace before publicat
 # Summary
 
 -   Calling `.withColumn()` in a loop creates a new DataFrame per iteration, generating deeply nested logical plans that slow down the Catalyst optimizer
--   `.withColumns()` (Spark 3.3+ / DBR 12.0+) accepts a dictionary of `{column_name: expression}` and applies all transformations in a single plan step
+-   `.withColumns()` (Spark 3.3+ / DBR 11.0+) accepts a dictionary of `{column_name: expression}` and applies all transformations in a single plan step
 -   Real-world use cases: metadata enrichment, column standardisation, acronym expansion, cleaning messy column names
 
 # Introduction

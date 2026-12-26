@@ -1,7 +1,8 @@
 ---
 title: ".transform() vs .withColumns(): Right Tool, Right Grain"
 description: "Using .transform() for column-level work hides intent and increases code volume. .withColumns() is explicit, compact, and generates a single plan node. Use .transform() for pipeline-level chaining instead."
-date-modified: "02/27/2026"
+date: "2026-02-27"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [pyspark, Spark, best-practices]
 toc: true
@@ -39,7 +40,7 @@ Inspired by [Denys K.'s LinkedIn post](https://www.linkedin.com/posts/denys-kule
 ## Summary
 
 -   Wrapping individual `.withColumn()` calls in functions and chaining with `.transform()` hides column-level intent — you have to read every function definition to know what columns are being added
--   `.withColumns()` (Spark 3.3+ / DBR 12.0+) keeps every column name and expression visible at the call site, in a single plan node
+-   `.withColumns()` (Spark 3.3+ / DBR 11.0+) keeps every column name and expression visible at the call site, in a single plan node
 -   `.transform()` shines at **pipeline-level** chaining: deduplication, SCD logic, audit metadata — not individual column expressions
 -   Both approaches are testable.
 

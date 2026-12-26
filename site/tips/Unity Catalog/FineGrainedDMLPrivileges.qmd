@@ -1,7 +1,8 @@
 ---
 title: "Grant Write Access Without Handing Over the Schema"
 description: "Unity Catalog now has INSERT, UPDATE, and DELETE privileges. Use them instead of MODIFY to let a principal change a table's data without changing its shape."
-date-modified: "24/08/2026"
+date: "2026-08-24"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [Unity Catalog, governance, sql]
 toc: true
@@ -29,7 +30,7 @@ Until now, Unity Catalog offered one write privilege: `MODIFY`. Granting it to a
 As of August 2026, you can grant that single verb. `INSERT`, `UPDATE`, and `DELETE` are child privileges of `MODIFY`, and each covers a subset of its write access.
 
 ::: {.callout-important title="Beta" appearance="simple"}
-This feature is in Beta. A workspace admin enables it from **Settings > Previews**. It requires Databricks Runtime 18.1 or above and runs on serverless compute, SQL warehouses, and classic compute in standard access mode. Dedicated access mode is not supported — use `MODIFY` there.
+This feature is in Beta. A workspace admin enables it from the **Previews** page in the username menu. It requires Databricks Runtime 18.1 or above and runs on serverless compute, SQL warehouses, and classic compute in standard access mode. Dedicated access mode is not supported — use `MODIFY` there.
 :::
 
 ## Working Example
