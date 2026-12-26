@@ -1,0 +1,70 @@
+---
+title: "Find the tables that grew most this month"
+description: "system.storage.table_metrics_history is GA. It records the active size and file count of every Unity Catalog managed table once a day, for 13 months."
+date: "2027-01-09"
+date-format: "DD/MM/YYYY"
+categories: [Observability, Unity Catalog, cost, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - system-tables
+    - storage
+    - unity-catalog
+    - cost
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN NOT MATCHED THEN INSERT` | GA | November 2026
+:::
+
+## Summary
+
+-   `system.storage.table_metrics_history` has one row per managed table per day, with `active_bytes` and `active_files`.
+-   Rows stay available for 13 months. Databricks covers the cost of collecting them.
+-   The total, vacuumable, and time travel columns are still `NULL` unless your account is in a Private Preview.
+
+## What changed
+
+Tracking table growth used to be your job. You ran `ANALYZE TABLE ... COMPUTE STORAGE METRICS`
+across your tables on a schedule and stored the results yourself.
+
+The table metrics history system table does the collection for you. It became generally available on
+November 25, 2026. It covers Unity Catalog managed tables, materialized views, and streaming tables.
+Foreign tables and Hive metastore tables are not included.
+
+## Try it
+
+The following query compares the first and last snapshot of each table in the past 30 days and lists
+the 20 that grew most:
+
+``` sql
+SELECT
+  max_by(concat_ws('.', catalog_name, schema_name, table_name), snapshot_date) AS full_name,
+  max_by(table_owner, snapshot_date) AS owner,
+  round(max_by(active_bytes, snapshot_date) / 1e9, 1) AS size_gb,
+  round((max_by(active_bytes, snapshot_date)
+       - min_by(active_bytes, snapshot_date)) / 1e9, 1) AS growth_gb
+FROM system.storage.table_metrics_history
+WHERE snapshot_date >= date_sub(current_date(), 30)
+  AND active_bytes IS NOT NULL
+GROUP BY table_id
+ORDER BY growth_gb DESC
+LIMIT 20;
+```
+
+The query groups by `table_id`, so a renamed table keeps its history. A table created in the window is measured from its first snapshot. The system table holds regional data, so run the query in each region you use.
+
+## Watch for
+
+-   **GA covers active size only.** `total_bytes`, `vacuumable_bytes`, `time_travel_bytes`, and their file counts return `NULL` unless your account is enrolled in a separate Private Preview. For those numbers, run `ANALYZE TABLE ... COMPUTE STORAGE METRICS` on the table with Databricks Runtime 18.0 or above.
+-   **Only account admins can read the system table by default.** Everyone else can query `system.storage_by_principal.table_metrics_history`, which needs Databricks Runtime 19 or above. It returns only tables that you have `SELECT` on, plus `USE CATALOG` and `USE SCHEMA` on the parents.
+-   **`NULL` in `active_bytes` can mean that serverless compute is off.** Collection runs on serverless, so a workspace or region without it gets no sizes. Storage metrics are also unavailable in AWS GovCloud and Azure China regions.
+
+## References & Further Reading
+
+-   [Table metrics history system table reference](https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/table-metrics-history)
+-   [`ANALYZE TABLE ... COMPUTE STORAGE METRICS`](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/sql-ref-syntax-aux-analyze-compute-storage-metrics)
+-   [November 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/november)

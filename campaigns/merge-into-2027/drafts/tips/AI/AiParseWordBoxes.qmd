@@ -1,0 +1,87 @@
+---
+title: "Point to the exact word with ai_parse_document"
+description: "ai_parse_document can now return the text and position of every word. Set enableWordBoxes to highlight or cite the source instead of a whole paragraph."
+date: "TBD"
+date-format: "DD/MM/YYYY"
+categories: [AI, sql, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - ai-parse-document
+    - ai-functions
+    - document-processing
+    - bounding-boxes
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | GA | December 2026
+:::
+
+## Summary
+
+-   Set `'enableWordBoxes'` to `'true'` to get a `words` array on every element that `ai_parse_document` returns.
+-   Each word has its text and a bounding box, in pixels of the rendered page image.
+-   The option is off by default.
+
+## What changed
+
+`ai_parse_document` already returned a bounding box per element, such as a paragraph or a table.
+That is enough to show which block an answer came from. It isn't enough to highlight one amount
+in a table, because the box covers the whole table.
+
+On December 17, 2026, the function gained word-level boxes. It requires Databricks Runtime 17.3 or
+above and a supported region.
+
+## Try it
+
+The following query parses every file in a volume folder and returns the position of each word
+that starts with "total". Replace both volume paths with your own.
+
+``` sql
+WITH parsed AS (
+  SELECT
+    path,
+    ai_parse_document(
+      content,
+      map(
+        'version', '2.0',
+        'enableWordBoxes', 'true',
+        'imageOutputPath', '/Volumes/main/doc_demo/files/page_images/'
+      )
+    ) AS doc
+  FROM READ_FILES('/Volumes/main/doc_demo/files/invoices/', format => 'binaryFile')
+)
+SELECT
+  path,
+  e.value:id::INT              AS element_id,
+  w.value:text::STRING         AS word,
+  w.value:bbox[0]:page_id::INT AS page_id,
+  w.value:bbox[0]:coord        AS coord   -- [x_min, y_min, x_max, y_max]
+FROM parsed,
+  LATERAL variant_explode(doc:document:elements) AS e,
+  LATERAL variant_explode(e.value:words) AS w
+WHERE lower(w.value:text::STRING) LIKE 'total%';
+```
+
+`imageOutputPath` saves the page images. Draw the box on the image whose `id` in
+`document.pages` matches `page_id`, with no conversion.
+
+## Watch for
+
+-   **Coordinates are image pixels.** They refer to the rendered page image. To draw on the original
+    PDF, scale them to the page size first.
+-   **Two page numbering schemes.** `pageRange` counts from 1, but `page_id` counts from 0 and from
+    the start of the document. With `'pageRange'` set to `'5-10'`, page 5 has `page_id` 4.
+-   **Elements can vanish from the result.** `words` is an empty array when an element has no words or
+    their locations aren't available, and `variant_explode` then returns no rows. Use
+    `variant_explode_outer` and remove the `WHERE` filter to keep those elements.
+-   **No confidence per word.** The `confidence` score exists on the element only.
+
+## References & Further Reading
+
+-   [`ai_parse_document` function](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/functions/ai_parse_document)
+-   [`variant_explode_outer` function](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/functions/variant_explode_outer)
+-   [December 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/december)

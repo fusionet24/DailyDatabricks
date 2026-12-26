@@ -19,6 +19,236 @@
       "route": "/s/time-bucket",
       "redirect": "/tips/Data Engineering/TimeBucket.html",
       "statusCode": 301
+    },
+    {
+      "route": "/s/merge-into-2027",
+      "redirect": "/merge-into-2027.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/leaked-tokens",
+      "redirect": "/tips/Identity/LeakedCredentialProtection.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/jobs-auto-access-mode",
+      "redirect": "/tips/Data Engineering/JobsAutoAccessMode.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/model-retirements",
+      "redirect": "/tips/AI/ModelRetirements.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/undrop",
+      "redirect": "/tips/Unity Catalog/UndropCatalogSchema.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/scoped-tokens",
+      "redirect": "/tips/Identity/ScopedTokens.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/warehouse-timeouts",
+      "redirect": "/tips/SQL Warehouse/WarehouseStatementTimeouts.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/cost-table",
+      "redirect": "/tips/Observability/CostSystemTable.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/table-metrics-history",
+      "redirect": "/tips/Observability/TableMetricsHistory.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/ai-top-drivers",
+      "redirect": "/tips/AI/AiTopDrivers.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/bin-by",
+      "redirect": "/tips/Data Engineering/BinBy.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/search-optimization",
+      "redirect": "/tips/Performance/SearchOptimization.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/variant-functions",
+      "redirect": "/tips/Data Engineering/VariantFunctions.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/metric-view-parameters",
+      "redirect": "/tips/Unity Catalog/MetricViewParameters.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/ai-decide",
+      "redirect": "/tips/AI/AiDecide.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/lakehouse-rt",
+      "redirect": "/tips/SQL Warehouse/LakehouseRealTime.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/external-agents",
+      "redirect": "/tips/AI/ExternalAgentsOAuth.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/multiple-triggers",
+      "redirect": "/tips/Data Engineering/MultipleJobTriggers.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/ai-functions-runtime",
+      "redirect": "/tips/AI/AiFunctionsRuntimeFloor.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/repair-running-jobs",
+      "redirect": "/tips/Data Engineering/RepairRunningJobs.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/immutable-bundles",
+      "redirect": "/tips/Data Engineering/ImmutableBundles.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/job-date-arithmetic",
+      "redirect": "/tips/Data Engineering/JobDateArithmetic.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/pyproject-serverless",
+      "redirect": "/tips/Data Engineering/PyprojectServerless.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/iceberg-transactions",
+      "redirect": "/tips/Unity Catalog/IcebergTransactions.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/clustering-dry-run",
+      "redirect": "/tips/Delta/ClusteringDryRun.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/opensharing-tokens",
+      "redirect": "/tips/Unity Catalog/OpenSharingTokenExpiry.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/streaming-batch-id",
+      "redirect": "/tips/Data Engineering/StreamingBatchId.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/external-delta-writes",
+      "redirect": "/tips/Unity Catalog/ExternalDeltaWrites.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/state-repartitioning",
+      "redirect": "/tips/Performance/StateRepartitioning.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/column-updates",
+      "redirect": "/tips/Delta/EfficientColumnUpdates.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/abac-views",
+      "redirect": "/tips/Unity Catalog/AbacOnViews.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/agent-bricks-legacy",
+      "redirect": "/tips/AI/KnowledgeAssistantLegacy.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/air-sdk",
+      "redirect": "/tips/AI/AiRuntimeSdk.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/apps-zero-downtime",
+      "redirect": "/tips/Apps/ZeroDowntimeDeployments.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/impact-analysis",
+      "redirect": "/tips/Unity Catalog/ImpactAnalysis.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/metric-views-power-bi",
+      "redirect": "/tips/Unity Catalog/MetricViewsPowerBI.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/pipeline-events",
+      "redirect": "/tips/Observability/PipelineEventsTable.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/pipeline-parameters",
+      "redirect": "/tips/Data Engineering/PipelineParameters.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/real-time-pipelines",
+      "redirect": "/tips/Data Engineering/RealTimePipelines.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/register-iceberg",
+      "redirect": "/tips/Unity Catalog/RegisterIcebergTables.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/replace-using-flows",
+      "redirect": "/tips/Data Engineering/ReplaceUsingFlows.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/serverless-caching",
+      "redirect": "/tips/Performance/ServerlessDataFrameCaching.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/system-table-retention",
+      "redirect": "/tips/Observability/SystemTableRetention.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/upstream-job-triggers",
+      "redirect": "/tips/Data Engineering/UpstreamJobTriggers.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/word-bounding-boxes",
+      "redirect": "/tips/AI/AiParseWordBoxes.html",
+      "statusCode": 301
+    },
+    {
+      "route": "/s/zerobus-kafka",
+      "redirect": "/tips/Data Engineering/ZerobusKafka.html",
+      "statusCode": 301
     }
   ],
   "globalHeaders": {

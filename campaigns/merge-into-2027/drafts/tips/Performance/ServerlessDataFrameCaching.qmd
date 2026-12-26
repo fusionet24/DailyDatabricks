@@ -1,0 +1,79 @@
+---
+title: "Cache DataFrames on serverless compute"
+description: "df.cache() and df.persist() now work on serverless compute, in Public Preview. The cache is a fixed snapshot, so check three differences before you move classic code."
+date: "TBD"
+date-format: "DD/MM/YYYY"
+categories: [Performance, Spark, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - serverless
+    - spark
+    - caching
+    - pyspark
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN NOT MATCHED THEN INSERT` | Public Preview | October 2026
+:::
+
+## Summary
+
+-   `df.cache()` stores an expensive result as a snapshot for the rest of your serverless session, up to
+    seven days.
+-   You need serverless environment version 5 or above. For Databricks Connect, you need 18.1.8 or above
+    for Python, or 18.1.5 or above for Scala.
+
+## What changed
+
+Moving a notebook to serverless compute used to mean removing `df.cache()`. The call failed, and older
+clients still get the `NOT_SUPPORTED_WITH_SERVERLESS` error.
+
+Since October 23, 2026, DataFrame caching on serverless compute is in Public Preview. It is on by
+default in most workspaces, and workspace admins can turn it off on the **Previews** page. It isn't
+available with the compliance security profile, in AWS GovCloud, or in Azure Government regions.
+
+## Try it
+
+The following code caches an aggregation and reads it twice:
+
+``` python
+from pyspark.sql import functions as F
+
+orders = spark.createDataFrame(
+    [(1, "EU", 120.0), (2, "US", 80.0), (3, "EU", 45.5)],
+    ["order_id", "region", "amount"],
+)
+
+# The alias is required. A column named sum(amount) can't be cached.
+revenue = orders.groupBy("region").agg(F.sum("amount").alias("revenue"))
+revenue.cache()  # Runs the aggregation now.
+
+# Both are derived from revenue, so they read the snapshot.
+revenue.filter(F.col("revenue") > 100).show()
+revenue.agg(F.max("revenue").alias("highest")).show()
+
+revenue.unpersist()
+```
+
+## Watch for
+
+-   **The cache follows the variable.** On classic compute, any query with the same plan uses the cache. On
+    serverless compute, only the cached DataFrame and the DataFrames derived from it do. If you build the
+    same query again, it reads the source tables again.
+-   **`cache()` runs immediately, and the result never refreshes.** Later writes to the source tables don't
+    reach it. If you read a result only once, caching costs more than it saves.
+-   **`unpersist()` destroys the DataFrame.** Any later query on it, or on a DataFrame derived from it,
+    raises `CACHE_DATAFRAME_ACCESS_AFTER_UNCACHE`. Only a derived DataFrame that you cached separately
+    survives. Otherwise, build a new DataFrame from the source.
+
+`CACHE TABLE` and `spark.catalog.cacheTable()` still fail on serverless compute.
+
+## References & Further Reading
+
+-   [Cache DataFrames on serverless compute](https://learn.microsoft.com/en-us/azure/databricks/compute/serverless/dataframe-cache)
+-   [Serverless compute limitations](https://learn.microsoft.com/en-us/azure/databricks/compute/serverless/limitations)
+-   [October 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/october)

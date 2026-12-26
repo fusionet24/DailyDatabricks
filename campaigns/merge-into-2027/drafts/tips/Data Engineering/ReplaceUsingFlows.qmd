@@ -1,0 +1,69 @@
+---
+title: "Replace every row for a key from partial snapshots"
+description: "REPLACE USING flows are GA. When a source resends the full set of rows for a key, the flow swaps those rows in the target and leaves other keys alone."
+date: "TBD"
+date-format: "DD/MM/YYYY"
+categories: [Data Engineering, Lakeflow, sql, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - lakeflow
+    - streaming-tables
+    - replace-using
+    - snapshots
+    - sql
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | GA | December 2026
+:::
+
+## Summary
+
+-   `FLOW REPLACE USING (<keys>) SEQUENCE BY <column>` replaces all target rows for the keys in an update.
+-   The highest sequence wins, so a late or replayed snapshot doesn't overwrite a newer one.
+-   The source doesn't need a primary key or explicit insert, update, and delete operations.
+
+## What changed
+
+Some sources send neither a change feed nor a full copy. They resend all rows for one region, one
+order, or one file. AUTO CDC needs a true primary key and explicit operations. REPLACE WHERE
+recomputes a range that you select with a predicate, as a batch operation.
+
+REPLACE USING flows cover the case in between. They entered Beta in August 2026 and became generally
+available on December 1, 2026, for Lakeflow pipelines and for standalone streaming tables. They need
+Databricks Runtime 18.2 or above.
+
+## Try it
+
+The following statement keeps the current state of each booking from a sample table that has one row
+per change:
+
+``` sql
+CREATE OR REFRESH STREAMING TABLE bookings_current
+FLOW REPLACE USING (booking_id) SEQUENCE BY booking_update_id BY NAME
+SELECT booking_id, status, total_amount, booking_update_id
+FROM STREAM(samples.wanderbricks.booking_updates);
+```
+
+`BY NAME` is required.
+
+## Watch for
+
+-   **Give every row of a snapshot the same sequence value.** The flow applies only the rows with the
+    highest sequence for a key. If the rows of one snapshot carry their own event timestamps, only the
+    latest ones stay in the target.
+-   **Ties append.** Rows with the same key and the same sequence are all kept. Two versions of a
+    booking that share an `updated_at` leave duplicates, which is why the example sequences by
+    `booking_update_id`.
+-   **A key that disappears stays.** Keys that are missing from an update are left untouched, so the flow
+    doesn't delete them.
+
+## References & Further Reading
+
+-   [Partial snapshot replacement with REPLACE USING flows](https://learn.microsoft.com/en-us/azure/databricks/ldp/flows-replace-using)
+-   [REPLACE USING in standalone streaming tables](https://learn.microsoft.com/en-us/azure/databricks/sql/mv-st/streaming#replace-using)
+-   [December 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/december)

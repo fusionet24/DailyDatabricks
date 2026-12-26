@@ -1,0 +1,77 @@
+---
+title: "Plan your move off Knowledge Assistant"
+description: "Knowledge Assistant and Supervisor Agent are now legacy. Both still run, but new agents belong elsewhere, and the built-in migration covers only volume-based assistants."
+date: "TBD"
+date-format: "DD/MM/YYYY"
+categories: [AI, Unity Catalog, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - agent-bricks
+    - knowledge-assistant
+    - supervisor-agent
+    - genie-agents
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN DELETE` | Legacy | October 2026
+:::
+
+## Summary
+
+-   Knowledge Assistant and Supervisor Agent are legacy. Both keep working with full support.
+-   For new agents, use Genie Agents without code, or the Agent Bricks CLI (Beta) in code.
+
+## What changed
+
+On October 12, 2026, Databricks moved both products to legacy. That is the stage before deprecated:
+migration is encouraged but not urgent. The label does point to a future retirement, and the docs give
+no date yet.
+
+Knowledge Assistant has a built-in migration to Genie Agents. The docs describe none for Supervisor
+Agent.
+
+## What to do
+
+The migration works only if every knowledge source is a Unity Catalog volume or a folder in one. The
+following code uses the Databricks SDK for Python to list your assistants and their source types. It
+needs SDK version 0.97.0 or above, and Databricks Runtime 18 includes 0.67.0. In a notebook, run
+`%pip install --upgrade databricks-sdk` and `dbutils.library.restartPython()` first.
+
+``` python
+from databricks.sdk import WorkspaceClient
+
+w = WorkspaceClient()
+
+for ka in w.knowledge_assistants.list_knowledge_assistants():
+    sources = w.knowledge_assistants.list_knowledge_sources(parent=ka.name)
+    types = {source.source_type for source in sources}
+    verdict = "volumes only" if types == {"files"} else "can't be migrated"
+    print(f"{ka.display_name}: {sorted(types)}, {verdict}")
+```
+
+If the verdict is `volumes only`, open the assistant and click **Migrate to Genie Agent**. You need
+`CAN MANAGE` on the assistant, `CAN USE` on a pro or serverless SQL warehouse, and Lakebase enabled in
+the workspace. AI Search indexes (`index`) and file tables (`file_table`) block the migration. Genie
+Agents also support only managed volumes, so check the volume type. The migration parses your files
+again, which incurs a one-time charge.
+
+## Watch for
+
+-   **A folder becomes the whole volume.** The Genie Agent can then answer from any file in the volume that
+    the user can read. Move unrelated files out first.
+-   **Permissions aren't copied.** Share the Genie Agent with your users, and grant each of them
+    `READ VOLUME`. The agent reads files as the person who asks.
+-   **Your API clients need changes.** The old endpoint keeps serving, but Genie Agents use a different API
+    with other request and response formats.
+
+## References & Further Reading
+
+-   [Migrate a Knowledge Assistant to a Genie Agent](https://learn.microsoft.com/en-us/azure/databricks/agents/agent-bricks/knowledge-assistant-migrate-to-genie-agents)
+-   [Legacy agent offerings and their replacements](https://learn.microsoft.com/en-us/azure/databricks/agents/legacy/)
+-   [Analyze files in volumes with a Genie Agent](https://learn.microsoft.com/en-us/azure/databricks/genie-agents/volumes)
+-   [Databricks support lifecycles](https://learn.microsoft.com/en-us/azure/databricks/release-notes/runtime/databricks-runtime-ver)
+-   [October 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/october)

@@ -1,0 +1,98 @@
+---
+title: "Configure serverless job tasks from pyproject.toml"
+description: "Serverless job tasks can read their dependencies and environment version from your project's pyproject.toml. With a stale uv.lock, the job can install versions that you didn't lock."
+date: "2027-01-23"
+date-format: "DD/MM/YYYY"
+categories: [Data Engineering, Lakeflow, jobs, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - serverless
+    - pyproject
+    - uv
+    - dependencies
+    - lakeflow-jobs
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN NOT MATCHED THEN INSERT` | Beta | October 2026
+:::
+
+## Summary
+
+-   Point `project_environment` at a `pyproject.toml` file, and a serverless job task takes its
+    dependencies and environment version from there.
+-   It works for notebook, Python script, and Python wheel tasks.
+-   Commit an up-to-date `uv.lock` file. Without one, the job doesn't use locked versions.
+
+## What changed
+
+A serverless task takes its dependencies from the job configuration or, for a notebook, from the
+notebook's own environment. If your project also lists them in `pyproject.toml`, you keep two copies
+in sync.
+
+Since October 22, 2026, the job can read the project file. The feature is in Beta. A workspace admin
+must turn on **Project-Scoped Shared Compute** on the **Previews** page. The same preview covers
+Shared Serverless, where notebooks and files in a bundle or Git folder share compute and the root
+`pyproject.toml` in the editor.
+
+## Try it
+
+The following two files define a project environment and a bundle job that uses it. The bundle needs
+Databricks CLI 1.21.0 or above, a `src/main.py` script, and a `databricks.yml` file that includes
+`resources/*.yml`. The paths are relative to the job file.
+
+``` toml
+# pyproject.toml
+[project]
+name = "my-project"
+version = "0.1.0"
+dependencies = [
+    "cowsay==6.1",
+]
+
+[tool.databricks.environment]
+environment_version = "6"
+```
+
+``` yaml
+# resources/my_project.job.yml
+resources:
+  jobs:
+    my_project_job:
+      name: my-project-job
+      environments:
+        - environment_key: project
+          spec:
+            project_environment: ../pyproject.toml
+      tasks:
+        - task_key: main
+          environment_key: project
+          spark_python_task:
+            python_file: ../src/main.py
+```
+
+## Watch for
+
+**A stale lock file goes unnoticed.** For a job that installs only the dependencies, as in this example,
+a missing or outdated `uv.lock` makes the runtime fall back to `uv pip install -r pyproject.toml`. That
+doesn't enforce the locked versions. Run `uv lock --check` before you deploy.
+
+**Installing the project itself needs more.** To install your project as a package, add a build backend,
+such as Hatchling, to `pyproject.toml`. An up-to-date `uv.lock` is then a requirement.
+
+**One source only.** `project_environment` must be the only environment source in `spec`. Leave out
+`environment_version`, `base_environment`, and `dependencies`. Set the version in `pyproject.toml`,
+and use 5 or above.
+
+**The job overrides the notebook.** A job-level environment replaces the notebook's own environment.
+It also applies to notebooks that the task calls with `dbutils.notebook.run()`.
+
+## References & Further Reading
+
+-   [Configure a project environment with `pyproject.toml`](https://learn.microsoft.com/en-us/azure/databricks/compute/serverless/dependencies#project-environment)
+-   [Shared Serverless](https://learn.microsoft.com/en-us/azure/databricks/compute/serverless/notebooks/shared-serverless)
+-   [October 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/october)

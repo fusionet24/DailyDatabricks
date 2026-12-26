@@ -1,0 +1,250 @@
+---
+title: "Spread measurements across time bins with BIN BY"
+description: "BIN BY splits rows that have a start and an end into fixed-width time bins and shares each value across them. Use it when measurements straddle your reporting windows."
+date: "2027-01-11"
+date-format: "DD/MM/YYYY"
+categories: [Data Engineering, sql, time-series, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - sql
+    - time-series
+    - bin-by
+    - time-bucket
+    - aggregation
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN NOT MATCHED THEN INSERT` | GA | December 2026
+:::
+
+## Summary
+
+-   `BIN BY` takes rows that have a start and an end, and returns one row for each fixed-width time bin that the range overlaps.
+-   Columns in `DISTRIBUTE UNIFORM` are scaled by the share of the range that falls in the bin. Every other column is copied unchanged.
+-   Distributed columns must be `FLOAT` or `DOUBLE`, and must hold the change during the range. Convert running totals first.
+
+## The problem
+
+A meter reports 12 kWh for the hour from 09:15 to 10:15. Your report has a row for every half
+hour. `time_bucket` rounds one timestamp, so it puts all 12 kWh in the window where the reading
+started. The other two windows get nothing.
+
+To do better, you generate the windows, join them to the readings, compute each overlap with
+`greatest` and `least`, and multiply by a ratio. The query is long, and a mistake at a boundary
+counts energy twice without raising an error.
+
+As of December 15, 2026, the `BIN BY` clause does the split and the scaling in the `FROM` clause.
+
+## Before you begin
+
+You need a SQL warehouse, or compute running Databricks Runtime 19 or above.
+
+The examples need no tables. The first section creates a temporary view, and the later queries are
+self-contained.
+
+## Split readings into half-hour bins
+
+Create a view with three meter readings. The `D` suffix makes the last column a `DOUBLE`:
+
+``` sql
+CREATE OR REPLACE TEMPORARY VIEW readings(meter, start_at, end_at, kwh) AS
+  VALUES
+    ('A', TIMESTAMP '2026-12-15 09:00:00', TIMESTAMP '2026-12-15 09:30:00',  6.0D),
+    ('A', TIMESTAMP '2026-12-15 09:30:00', TIMESTAMP '2026-12-15 10:10:00',  8.0D),
+    ('B', TIMESTAMP '2026-12-15 09:15:00', TIMESTAMP '2026-12-15 10:15:00', 12.0D);
+```
+
+The following query spreads the readings over a 30-minute grid:
+
+``` sql
+SELECT meter, bin_start, kwh, bin_distribute_ratio
+FROM readings
+  BIN BY (
+    RANGE start_at TO end_at
+    BIN WIDTH INTERVAL '30' MINUTE
+    DISTRIBUTE UNIFORM (kwh)
+  )
+ORDER BY meter, bin_start;
+```
+
+``` text
+meter  bin_start            kwh  bin_distribute_ratio
+-----  -------------------  ---  --------------------
+A      2026-12-15 09:00:00  6.0                   1.0
+A      2026-12-15 09:30:00  6.0                  0.75
+A      2026-12-15 10:00:00  2.0                  0.25
+B      2026-12-15 09:00:00  3.0                  0.25
+B      2026-12-15 09:30:00  6.0                   0.5
+B      2026-12-15 10:00:00  3.0                  0.25
+```
+
+The second reading of meter A lasts 40 minutes. Thirty of them fall in the 09:30 bin, so that bin
+gets 75% of the 8 kWh. The start of a range is inclusive and the end is exclusive, so the first
+reading stays in one bin.
+
+`BIN BY` adds three columns: `bin_start`, `bin_end`, and `bin_distribute_ratio`. It doesn't
+aggregate. To get one row for each half hour, group the result:
+
+``` sql
+SELECT bin_start, sum(kwh) AS kwh
+FROM readings
+  BIN BY (
+    RANGE start_at TO end_at
+    BIN WIDTH INTERVAL '30' MINUTE
+    DISTRIBUTE UNIFORM (kwh)
+  )
+GROUP BY bin_start
+ORDER BY bin_start;
+```
+
+``` text
+bin_start            kwh
+-------------------  ----
+2026-12-15 09:00:00   9.0
+2026-12-15 09:30:00  12.0
+2026-12-15 10:00:00   5.0
+```
+
+The bins add up to 26 kWh, the same total as the three readings.
+
+## Convert a running total first
+
+`BIN BY` scales whatever number you give it. A cumulative counter, such as total requests since
+startup, produces plausible nonsense. Distribute the change between samples instead.
+
+The [`counter_diff`](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/functions/counter_diff)
+window function returns that change, and `lag` returns the start of the range:
+
+``` sql
+WITH samples AS (
+  SELECT * FROM VALUES
+    ('web-1', TIMESTAMP '2026-12-15 08:00:00', 1000),
+    ('web-1', TIMESTAMP '2026-12-15 08:45:00', 1600),
+    ('web-1', TIMESTAMP '2026-12-15 09:45:00', 2400),
+    ('web-1', TIMESTAMP '2026-12-15 10:05:00', 2500)
+    AS t(host, sampled_at, requests_total)
+),
+deltas AS (
+  SELECT
+    host,
+    lag(sampled_at) OVER (PARTITION BY host ORDER BY sampled_at) AS previous_at,
+    sampled_at,
+    CAST(counter_diff(requests_total)
+           OVER (PARTITION BY host ORDER BY sampled_at) AS DOUBLE) AS requests
+  FROM samples
+)
+SELECT bin_start, sum(requests) AS requests
+FROM deltas
+  BIN BY (
+    RANGE previous_at TO sampled_at
+    BIN WIDTH INTERVAL '1' HOUR
+    DISTRIBUTE UNIFORM (requests)
+  )
+WHERE bin_start IS NOT NULL
+GROUP BY bin_start
+ORDER BY bin_start;
+```
+
+``` text
+bin_start            requests
+-------------------  --------
+2026-12-15 08:00:00     800.0
+2026-12-15 09:00:00     675.0
+2026-12-15 10:00:00      25.0
+```
+
+Two details matter here:
+
+-   The first sample has no predecessor, so its range starts at `NULL`. `BIN BY` returns one row
+    with `NULL` bins for it. The `WHERE` clause removes that row.
+-   `counter_diff` returns `NULL` when the counter resets. The requests in that interval are
+    missing from the total.
+
+## Align the grid to a shift
+
+By default, one bin starts at `1970-01-01 00:00:00`, in the session time zone for `TIMESTAMP`
+columns. If that time zone is UTC, an 8-hour grid therefore has bins that start at 00:00, 08:00,
+and 16:00. To move the grid, pass any boundary to `ALIGN TO`. The grid extends from there in both
+directions.
+
+The following query assigns a production run to shifts that start at 06:00, 14:00, and 22:00. It
+also renames the added columns:
+
+``` sql
+WITH runs AS (
+  SELECT * FROM VALUES
+    ('press-1', TIMESTAMP '2026-12-15 12:00:00', TIMESTAMP '2026-12-15 16:00:00', 100.0D)
+    AS t(machine, started_at, ended_at, units)
+)
+SELECT machine, shift_start, shift_end, units, fraction
+FROM runs
+  BIN BY (
+    RANGE started_at TO ended_at
+    BIN WIDTH INTERVAL '8' HOUR
+    ALIGN TO TIMESTAMP '2026-01-01 06:00:00'
+    DISTRIBUTE UNIFORM (units)
+    BIN_START AS shift_start
+    BIN_END AS shift_end
+    BIN_DISTRIBUTE_RATIO AS fraction
+  )
+ORDER BY shift_start;
+```
+
+``` text
+machine  shift_start          shift_end            units  fraction
+-------  -------------------  -------------------  -----  --------
+press-1  2026-12-15 06:00:00  2026-12-15 14:00:00   50.0       0.5
+press-1  2026-12-15 14:00:00  2026-12-15 22:00:00   50.0       0.5
+```
+
+The subclauses have a fixed order. `ALIGN TO` comes before `DISTRIBUTE UNIFORM`, and the aliases
+come last.
+
+## Which one to use
+
+| Your rows have | You need | Use |
+|---|---|---|
+| One timestamp | A calendar unit | `date_trunc` |
+| One timestamp | A window of any width | [`time_bucket`](TimeBucket.qmd) |
+| A start, an end, and an amount you can divide | The share of the amount in each window | `BIN BY` |
+| A start, an end, and a peak or percentile | The windows that the range touches | `BIN BY`, with that column left out of `DISTRIBUTE UNIFORM` |
+
+`DISTRIBUTE UNIFORM` needs at least one column, so the last case works only when the row also
+holds an amount.
+
+## Watch for
+
+**Integers and decimals are rejected.** A literal such as `6.0` is a `DECIMAL`, and so are most
+money columns. Both fail with `BIN_BY_INVALID_DISTRIBUTE_COLUMN_TYPE`. Cast to `DOUBLE` in a
+subquery, because the clause accepts column names and not expressions.
+
+**Copied columns inflate sums.** A column that you don't list in `DISTRIBUTE UNIFORM` keeps its
+full value in every bin. Summing it counts the value once for each bin. `count(*)` after `BIN BY`
+counts pieces of rows for the same reason.
+
+**One reversed range fails the query.** A row whose start is later than its end raises
+`BIN_BY_INVALID_RANGE`. Filter such rows in a subquery before the clause. A range with equal start
+and end is valid and returns one row with a ratio of `1.0`.
+
+**There are no month or quarter bins.** `BIN WIDTH` takes a constant day-time interval, so
+`INTERVAL '1' MONTH` doesn't qualify.
+
+**Empty bins don't appear.** A bin that no range overlaps has no row. If a chart needs zeros, join
+the result to a generated series of bin starts.
+
+**The table qualifier disappears.** Write `kwh`, not `readings.kwh`, for distributed and added
+columns. To qualify them, put a table alias after the closing parenthesis.
+
+**The result is an estimate.** The clause assumes that the value is spread evenly over the range.
+Splitting a 24-hour reading into 1-minute bins gives you 1,440 numbers and one fact.
+
+## References & Further Reading
+
+-   [`BIN BY` clause](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/sql-ref-syntax-qry-select-bin-by)
+-   [`counter_diff` analytic window function](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/functions/counter_diff)
+-   [`time_bucket` function](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/functions/time_bucket)
+-   [December 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/december)

@@ -1,0 +1,85 @@
+---
+title: "Find out who breaks before you change a table"
+description: "Impact analysis lists the downstream assets of a table or column with an impact level and an owner. Past the first level, it only sees the last 35 days."
+date: "TBD"
+date-format: "DD/MM/YYYY"
+categories: [Unity Catalog, governance, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - unity-catalog
+    - lineage
+    - impact-analysis
+    - system-tables
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN NOT MATCHED THEN INSERT` | Beta | November 2026
+:::
+
+## Summary
+
+-   Impact analysis ranks the assets downstream of a table or column and shows who owns each one.
+-   It is in Beta. An account admin turns on **Impact Analysis** from the account console **Previews**
+    page.
+-   Below the first level, it reads only 35 days of lineage. Quarterly and annual jobs can be missing.
+
+## What changed
+
+The lineage graph shows what connects to a table. Working out which of those connections matter, and
+whom to warn before you rename a column, was left to you.
+
+Since November 23, 2026, the **Lineage** tab of a table in Catalog Explorer has a **Conduct impact
+analysis** button. Each downstream asset gets a level from **Low** to **Critical**, based on how
+often it and everything below it is read. If Genie Code is available, it can summarize the result
+and export a CSV of assets and owners.
+
+## Try it
+
+Run impact analysis on the table first. Then run the following query to list the second-level
+dependents that it can miss, because they were last seen between 35 days and a year ago:
+
+``` sql
+-- Replace main.sales.orders with your table.
+WITH direct AS (
+  SELECT DISTINCT target_table_full_name AS table_name
+  FROM system.access.table_lineage
+  WHERE source_table_full_name = 'main.sales.orders'
+    AND target_table_full_name <> source_table_full_name
+    AND event_date >= current_date() - INTERVAL 365 DAYS
+)
+SELECT
+  l.source_table_full_name AS reads_from,
+  l.target_table_full_name AS writes_to,
+  l.entity_type,
+  l.entity_id,
+  max(l.event_date)        AS last_seen
+FROM system.access.table_lineage AS l
+JOIN direct AS d
+  ON l.source_table_full_name = d.table_name
+WHERE l.event_date >= current_date() - INTERVAL 365 DAYS
+GROUP BY ALL
+HAVING max(l.event_date) < current_date() - INTERVAL 35 DAYS
+ORDER BY last_seen;
+```
+
+You need `SELECT` on `system.access.table_lineage`, which an admin grants.
+
+## Watch for
+
+-   **An empty list isn't an all-clear.** Results are approximate, and new dependencies can take a few
+    days to appear. The list also stops at 1,000 assets.
+-   **The CSV is shorter than the list.** It leaves out assets that you don't have permission to view
+    and assets in other workspaces. Don't use it as your only notification list.
+-   **Not every region has it.** It isn't available in AWS GovCloud, Azure Government, Azure China, or
+    Jio India West.
+
+## References & Further Reading
+
+-   [Impact analysis](https://learn.microsoft.com/en-us/azure/databricks/data-governance/unity-catalog/impact-analysis)
+-   [Lineage system tables reference](https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/lineage)
+-   [Lineage in Unity Catalog](https://learn.microsoft.com/en-us/azure/databricks/data-governance/unity-catalog/data-lineage)
+-   [November 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/november)

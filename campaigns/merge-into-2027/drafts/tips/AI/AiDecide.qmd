@@ -1,0 +1,243 @@
+---
+title: "Turn text into typed decisions with ai_decide"
+description: "ai_decide is GA. Ask several questions about one input in a single SQL call and get back probabilities, a label, or a score instead of generated text."
+date: "2027-01-15"
+date-format: "DD/MM/YYYY"
+categories: [AI, sql, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - ai-decide
+    - ai-functions
+    - classification
+    - variant
+    - sql
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | GA | November 2026
+:::
+
+## Summary
+
+-   `ai_decide(state, questions, options)` answers one or more questions about one input in a single call.
+-   Each answer is a probability, a choice from labels you define, or a score on a scale you define.
+-   Pass `options => map('version', '2.0')`. The version 1.0 syntax from the Beta is no longer supported from February 1, 2027.
+
+## The problem
+
+A support ticket arrives as free text. You need three things from it: the team that owns it,
+whether to wake someone up, and how urgent it is.
+
+A general-purpose model answers with generated text. You write a prompt, then parse the reply or
+constrain it with a JSON schema. The label alone doesn't tell you how close the call was, so a
+ticket that is nearly a coin toss between two teams looks the same as an obvious one.
+
+As of November 2026, `ai_decide` is generally available. You define the questions, and it
+returns a `VARIANT` with typed answers and their probabilities.
+
+## Before you begin
+
+You need the following:
+
+-   A SQL warehouse that isn't Classic, or compute running Databricks Runtime 15.4 LTS or above.
+    From February 1, 2027 the minimum is 17.3 LTS. Databricks recommends 18.2 or above.
+-   A workspace in a
+    [supported region](https://learn.microsoft.com/en-us/azure/databricks/resources/feature-region-support#ai-functions-azure).
+    In some regions the function works only with cross-geography routing enabled.
+-   Permission to create a schema and a table in a catalog. This guide uses `main`.
+
+If your workspace has the Enhanced Security and Compliance add-on, check regional support for
+your compliance standard first. You might also need to enable the function from the
+**Previews** page.
+
+## Ask three questions in one call
+
+There are three question types:
+
+| Type | You provide | You get back |
+|---|---|---|
+| `noul` | Instructions, and optional descriptions of `true` and `false` | A `probability` from 0 to 1 |
+| `choice` | 1 to 255 labels, each with a description | The most likely label, plus a probability for every label |
+| `score` | 2 to 10 descriptions, ordered from lowest to highest | A weighted average of the positions, starting at 0 |
+
+Use `noul` for a true-or-false question. Spell the type exactly like that, and give every question
+`instructions`, even when `criteria` already describes the outcomes.
+
+The following statements classify three tickets and store the raw answers in a table. Model
+inference is billed on top of the compute that runs the query, and answers can vary between
+calls, so store the result once and query the table.
+
+``` sql
+CREATE SCHEMA IF NOT EXISTS main.ai_demo;
+
+CREATE OR REPLACE TABLE main.ai_demo.ticket_decisions AS
+WITH tickets AS (
+  SELECT * FROM VALUES
+    (1, 'Checkout has returned a 500 error for every customer since 08:00.'),
+    (2, 'Please send me a copy of the October invoice.'),
+    (3, 'The export button moved. Tell me where to find it.')
+    AS t(ticket_id, body)
+)
+SELECT
+  ticket_id,
+  body,
+  ai_decide(
+    state => to_variant_object(array(named_struct('type', 'text', 'text', body))),
+    questions => parse_json('{
+      "team": {
+        "type": "choice",
+        "instructions": "Which team should handle this ticket?",
+        "criteria": {
+          "billing": "Payment or invoice issues",
+          "technical_support": "Product technical problems",
+          "how_to": "Questions about how to use the product"
+        }
+      },
+      "needs_escalation": {
+        "type": "noul",
+        "instructions": "Does this ticket need immediate escalation?",
+        "criteria": {
+          "true": "An active service outage blocks customers from working.",
+          "false": "The customer can continue working or has a workaround."
+        }
+      },
+      "urgency": {
+        "type": "score",
+        "instructions": "How urgent is this ticket?",
+        "criteria": [
+          "Routine request with no time pressure",
+          "Time-sensitive issue with a workaround",
+          "Critical issue that blocks the customer"
+        ]
+      }
+    }'),
+    options => map('version', '2.0')
+  ) AS decision
+FROM tickets;
+```
+
+`state` is an array of content parts, and each part has a `type`: `text`, `json`, or `image`.
+Build it with `to_variant_object`, as shown. If you concatenate a JSON string instead, the
+first ticket that contains a double quote breaks the document.
+
+`state` can change on every row. `questions` can't. It must be a constant expression, and the
+same definitions apply to the whole query.
+
+## Read the answers
+
+Every answer sits under `response.answers`, keyed by the question ID you chose. Extract the
+fields with the `:` operator and cast them:
+
+``` sql
+SELECT
+  ticket_id,
+  decision:response.answers.team.choice::STRING                 AS team,
+  decision:response.answers.team.confidence::DOUBLE             AS team_confidence,
+  decision:response.answers.needs_escalation.probability::DOUBLE AS escalation_probability,
+  decision:response.answers.urgency.score::DOUBLE               AS urgency,
+  decision:error_message::STRING                                AS error_message
+FROM main.ai_demo.ticket_decisions
+ORDER BY ticket_id;
+```
+
+The score needs a second look. It is the probability-weighted average of the criterion
+positions, so it can be fractional. The documentation gives this example answer:
+
+``` text
+{
+  "type": "score",
+  "score": 1.5,
+  "legend": {
+    "0": "Routine request with no time pressure",
+    "1": "Time-sensitive issue with a workaround",
+    "2": "Critical issue that blocks the customer"
+  },
+  "probabilities": { "0": 0.1, "1": 0.3, "2": 0.6 },
+  "confidence": 0.8
+}
+```
+
+The arithmetic is 0 × 0.1 + 1 × 0.3 + 2 × 0.6 = 1.5. With three criteria the maximum is 2, not
+3. If you add a criterion later, every threshold you set on the score moves.
+
+## Route on confidence
+
+Every `choice` and `score` answer has a `confidence` value from 0 to 1 that tells you how well the
+input supports it. A `noul` answer has only its `probability`. The following query sends unclear
+tickets to a person before it trusts the label:
+
+``` sql
+SELECT
+  ticket_id,
+  CASE
+    WHEN decision:error_message::STRING IS NOT NULL
+      THEN 'retry'
+    WHEN decision:response.answers.needs_escalation.probability::DOUBLE >= 0.8
+      THEN 'on_call'
+    WHEN decision:response.answers.team.confidence::DOUBLE < 0.7
+      THEN 'human_review'
+    ELSE decision:response.answers.team.choice::STRING
+  END AS route
+FROM main.ai_demo.ticket_decisions
+ORDER BY ticket_id;
+```
+
+The values `0.8` and `0.7` are placeholders. Pick your own by comparing the answers with
+tickets that people have already labeled.
+
+## Migrate Beta calls before February 1, 2027
+
+If you used `ai_decide` during the Beta, check the arguments. Version 1.0 calls lose support on
+that date.
+
+| Argument | Version 1.0 | Version 2.0 |
+|---|---|---|
+| `state` | Accepts a string, object, or array directly | An array of content parts, each with a `type` |
+| `instructions` | Accepts objects and arrays | A nonblank string |
+
+Also set `options => map('version', '2.0')` explicitly on every call. To find the calls to
+rewrite, search your repositories and saved queries for `ai_decide` without `'version', '2.0'`.
+
+## Which function to use
+
+| You need | Use |
+|---|---|
+| Several typed answers about one input, with probabilities | `ai_decide` |
+| One or more tags from up to 500 labels, with optional confidence scores and written rationales | `ai_classify` |
+| Free-form text, your own JSON schema, or a model that you pick | `ai_query` |
+
+## Watch for
+
+**A failed row doesn't stop the query.** Its `response` is null and `error_message` describes the
+failure. Filter on `error_message` before you aggregate, or failed rows drop out unnoticed. Invalid
+argument types and nonconstant questions can still fail the whole query.
+
+**Cast before you test for null.** A null inside a `VARIANT` is not a SQL `NULL`, so
+`decision:error_message IS NULL` returns `false` for a successful row that holds a `VARIANT`
+null. Write `decision:error_message::STRING IS NULL`.
+
+**The model can change under you.** Databricks picks the model and might replace it. It
+swapped in a new one on November 2, 2026, during the Beta. Keep a labeled sample and recheck
+your thresholds against it.
+
+**Image input has its own limits.** An `image` part takes a `FILE` value that points to a PNG or
+JPEG in a Unity Catalog volume. A path in a JSON string doesn't work. Each row accepts up to five
+images of up to 4 MiB each, and fewer regions support images than text.
+
+## Clean up
+
+``` sql
+DROP SCHEMA main.ai_demo CASCADE;
+```
+
+## References & Further Reading
+
+-   [`ai_decide` function](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/functions/ai_decide)
+-   [Upcoming end of support for the version 1.0 syntax](https://learn.microsoft.com/en-us/azure/databricks/release-notes/whats-coming)
+-   [`ai_classify` function](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/functions/ai_classify)
+-   [JSON path expression](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/sql-ref-json-path-expression)
+-   [November 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/november)

@@ -1,0 +1,83 @@
+---
+title: "Pass yesterday's date to a job without date code"
+description: "Dynamic value references in Lakeflow Jobs can now add or subtract a duration before they format a date. Pass the previous day as a job parameter instead of computing it in every task."
+date: "2027-01-22"
+date-format: "DD/MM/YYYY"
+categories: [Data Engineering, Lakeflow, jobs, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - lakeflow-jobs
+    - dynamic-value-references
+    - job-parameters
+    - date-arithmetic
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN NOT MATCHED THEN INSERT` | Beta | November 2026
+:::
+
+## Summary
+
+-   `{{(job.trigger.time - 1.day).iso_date}}` resolves to the day before the run was triggered.
+-   The unit is `minutes`, `hours`, `days`, `weeks`, `months`, or `years`, singular or plural.
+-   Every value is UTC. A job scheduled in local time can land on the wrong day.
+
+## What changed
+
+Dynamic value references pass run context, such as the start time, into a job's tasks. You could
+format that time as a date, but you couldn't move it. A job that loads yesterday's data had to
+take the run date and do the subtraction in code.
+
+Since November 9, 2026, a reference can shift a time by one duration before it formats the result.
+Date arithmetic is in Beta. To use it, a workspace admin must turn on **Math in Parameters –
+Expression support in job parameters** on the **Previews** page.
+
+## Try it
+
+The following bundle job runs at 01:30 UTC and passes the previous day to its notebook as
+`process_date`.
+
+``` yaml
+# resources/load_orders.job.yml
+resources:
+  jobs:
+    load_orders:
+      name: load-orders
+      schedule:
+        quartz_cron_expression: '0 30 1 * * ?'
+        timezone_id: UTC
+      parameters:
+        - name: process_date
+          default: '{{(job.trigger.time - 1.day).iso_date}}'
+      tasks:
+        - task_key: load
+          notebook_task:
+            notebook_path: ../src/load_orders.ipynb
+```
+
+In the notebook, read it with `dbutils.widgets.get("process_date")`. The run on January 5, 2027
+gets `2027-01-04`. In a backfill, the **Run backfill** dialog rewrites the expression so that each
+run shifts its own date.
+
+## Watch for
+
+**UTC moves the day.** 06:00 in Singapore on January 5 is 22:00 UTC on January 4, so `- 1.day`
+returns January 3. For a fixed UTC+8 offset, `- 16.hours` returns the local yesterday. In a time
+zone with daylight saving time, compute the date in code.
+
+**Syntax errors are silent.** A malformed reference is passed on as a literal string, so your task
+receives the braces instead of a date. Check the resolved value under **Parameters** on the run
+details page.
+
+**Months aren't padded.** `month` returns `8` for August, not `08`. Build partition values from
+`iso_date`.
+
+## References & Further Reading
+
+-   [Shift dates with date arithmetic](https://learn.microsoft.com/en-us/azure/databricks/jobs/dynamic-value-references#date-arithmetic)
+-   [Backfill jobs](https://learn.microsoft.com/en-us/azure/databricks/jobs/backfill-jobs)
+-   [November 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/november)

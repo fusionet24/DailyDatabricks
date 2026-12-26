@@ -1,0 +1,83 @@
+---
+title: "Give one job up to five triggers"
+description: "Multiple triggers for Lakeflow Jobs are GA. Combine a table update trigger with a backup schedule on the same job, and pause each trigger on its own."
+date: "2027-01-18"
+date-format: "DD/MM/YYYY"
+categories: [Data Engineering, Lakeflow, jobs, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - lakeflow-jobs
+    - triggers
+    - scheduling
+    - declarative-automation-bundles
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN NOT MATCHED THEN INSERT` | GA | December 2026
+:::
+
+## Summary
+
+-   A job accepts up to five triggers, of the same type or of different types.
+-   Any active trigger that fires starts a run. You can pause each trigger independently.
+-   In the Jobs API and in bundles, use the `triggers` array instead of the `schedule`, `trigger`, or
+    `continuous` field.
+
+## What changed
+
+A job used to have one trigger. If you wanted a run when a table changed and another at a fixed
+time, you maintained two jobs or picked one of the two.
+
+Multiple triggers arrived in Beta on October 5, 2026, and became generally available on December 7,
+2026. If you can't add a second trigger, ask a workspace admin to enable **Multiple Triggers** on the
+**Previews** page. A continuous trigger can't be combined with any other trigger.
+
+## Try it
+
+The following bundle job runs when `main.sales.orders_raw` is updated, and at 06:00 UTC as a backup.
+The `triggers` key requires Databricks CLI 1.13.0 or above.
+
+``` yaml
+# resources/refresh_orders.job.yml
+resources:
+  jobs:
+    refresh_orders:
+      name: refresh-orders
+      queue:
+        enabled: true
+      triggers:
+        - table_update:
+            table_names:
+              - main.sales.orders_raw
+        - schedule:
+            quartz_cron_expression: '0 0 6 * * ?'
+            timezone_id: UTC
+      tasks:
+        - task_key: refresh
+          notebook_task:
+            notebook_path: ../src/refresh_orders.ipynb
+```
+
+## Watch for
+
+**The backup runs every day.** Each trigger starts its own run, so on a day when the table is updated,
+this job runs at least twice. Make the job safe to repeat, or gate the schedule with a
+[SQL condition](https://learn.microsoft.com/en-us/azure/databricks/jobs/trigger-sql-conditions)
+(Beta, turned on by a workspace admin).
+
+**Overlapping runs are skipped if queueing is off.** By default, a job allows one concurrent run, and
+most trigger types skip a run that exceeds the limit. The example sets `queue.enabled`, so a run that
+is triggered during another one waits in the queue for up to 48 hours.
+
+**Updates replace the whole list.** When you update `triggers`, send every trigger that you want to
+keep. Don't send `schedule`, `trigger`, or `continuous` in the same request.
+
+## References & Further Reading
+
+-   [Add multiple triggers to a job](https://learn.microsoft.com/en-us/azure/databricks/jobs/triggers#multiple-triggers)
+-   [Bundle resources: jobs](https://learn.microsoft.com/en-us/azure/databricks/dev-tools/bundles/resources)
+-   [December 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/december)

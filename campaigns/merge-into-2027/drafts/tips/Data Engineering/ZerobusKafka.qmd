@@ -1,0 +1,129 @@
+---
+title: "Send Kafka producer traffic straight to a Delta table"
+description: "The Kafka-compatible APIs for Zerobus Ingest are GA. Point an existing Kafka producer at Databricks and write JSON records to a Unity Catalog table."
+date: "TBD"
+date-format: "DD/MM/YYYY"
+categories: [Data Engineering, Lakeflow, streaming, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - lakeflow-connect
+    - zerobus
+    - kafka
+    - ingestion
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | GA | December 2026
+:::
+
+## Summary
+
+-   Any Kafka producer client that supports `SASL_SSL` with `OAUTHBEARER` can write to Zerobus Ingest.
+-   The topic name is the full table name: `catalog.schema.table`. The table must exist first.
+-   The API is write-only, and delivery is at least once. Plan for duplicates downstream.
+
+## What changed
+
+Without a Kafka endpoint, an application that emits to Kafka needs a broker and a job that copies the
+topic to Delta, or a producer rewritten against a Zerobus SDK or the REST API. Since December 3, 2026,
+the Kafka-compatible producer APIs are generally available, in the regions that Zerobus Ingest
+supports. You keep the producer and change its configuration.
+
+## Try it
+
+The following script sends 10 records to `main.default.air_quality`, a managed table with the columns
+`device_name STRING, temp INT, humidity LONG`. The service principal needs the **Workspace access**
+entitlement, `USE CATALOG`, `USE SCHEMA`, `SELECT`, and `MODIFY`:
+
+``` python
+# pip install kafka-python requests
+import json
+import os
+
+import requests
+from kafka import KafkaProducer
+from kafka.sasl.oauth import AbstractTokenProvider
+
+WORKSPACE_ID = "1234567890123456"
+WORKSPACE_URL = "https://dbc-a1b2c3d4-e5f6.cloud.databricks.com"
+# On Azure: <workspace-id>.zerobus.<region>.azuredatabricks.net:9092
+# On Google Cloud: <workspace-id>.zerobus.<region>.gcp.databricks.com:9092
+BOOTSTRAP = f"{WORKSPACE_ID}.zerobus.us-west-2.cloud.databricks.com:9092"
+CATALOG, SCHEMA, TABLE = "main", "default", "air_quality"
+TOPIC = f"{CATALOG}.{SCHEMA}.{TABLE}"
+
+
+def privilege(privileges, object_type, path):
+    return {
+        "type": "unity_catalog_privileges",
+        "privileges": privileges,
+        "object_type": object_type,
+        "object_full_path": path,
+    }
+
+
+class ZerobusTokenProvider(AbstractTokenProvider):
+    def token(self):
+        response = requests.post(
+            f"{WORKSPACE_URL}/oidc/v1/token",
+            auth=(os.environ["CLIENT_ID"], os.environ["CLIENT_SECRET"]),
+            data={
+                "grant_type": "client_credentials",
+                "scope": "zerobus",
+                "resource": f"api://databricks/workspaces/{WORKSPACE_ID}/zerobusDirectWriteApi",
+                "authorization_details": json.dumps([
+                    privilege(["USE CATALOG"], "CATALOG", CATALOG),
+                    privilege(["USE SCHEMA"], "SCHEMA", f"{CATALOG}.{SCHEMA}"),
+                    privilege(["SELECT", "MODIFY"], "TABLE", TOPIC),
+                ]),
+            },
+            timeout=30,
+        )
+        response.raise_for_status()
+        return response.json()["access_token"]
+
+
+producer = KafkaProducer(
+    bootstrap_servers=BOOTSTRAP,
+    security_protocol="SASL_SSL",
+    sasl_mechanism="OAUTHBEARER",
+    sasl_oauth_token_provider=ZerobusTokenProvider(),
+    acks="all",
+    compression_type=None,
+)
+
+futures = [
+    producer.send(
+        topic=TOPIC,
+        value=json.dumps(
+            {"device_name": f"sensor-{i}", "temp": 20 + i, "humidity": 50 + i}
+        ).encode("utf-8"),
+    )
+    for i in range(10)
+]
+producer.flush()
+for future in futures:
+    future.get(timeout=30)
+producer.close()
+```
+
+## Watch for
+
+-   **Java clients fail on their defaults.** Kafka clients 3.0 and above turn idempotence on, and Zerobus
+    doesn't support the request they send. Set `enable.idempotence=false`. Set `compression.type=none`
+    too, because Zerobus rejects compressed batches.
+-   **Only the value lands.** Zerobus ignores keys, headers, and timestamps. The value must be a JSON
+    object that matches the table schema, so copy anything you need into it.
+-   **An authentication error can mean a preview toggle.** The docs list a disabled **Zerobus Ingest
+    Kafka Endpoint** preview as one cause of `SASL_AUTHENTICATION_FAILED`, next to a missing or invalid
+    token.
+
+## References & Further Reading
+
+-   [Use Kafka-compatible APIs with Zerobus Ingest](https://learn.microsoft.com/en-us/azure/databricks/ingestion/zerobus-kafka)
+-   [Zerobus Ingest quotas](https://learn.microsoft.com/en-us/azure/databricks/ingestion/zerobus-quotas)
+-   [December 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/december)

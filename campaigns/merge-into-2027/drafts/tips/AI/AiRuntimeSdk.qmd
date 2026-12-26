@@ -1,0 +1,81 @@
+---
+title: "Replace serverless_gpu before GPU environment version 7"
+description: "The serverless_gpu package is deprecated, and GPU environment version 6 is the last to include it. Move to databricks.air: one new import and two renamed arguments."
+date: "TBD"
+date-format: "DD/MM/YYYY"
+categories: [AI, Notebook, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - ai-runtime
+    - serverless-gpu
+    - distributed-training
+    - pytorch
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN DELETE` | Deprecated | October 2026
+:::
+
+## Summary
+
+-   `serverless_gpu` is deprecated. The Databricks AI Runtime SDK, imported as `databricks.air`, replaces
+    it.
+-   GPU environment version 6 is the last version that includes `serverless_gpu`.
+
+## What changed
+
+In AI Runtime notebooks, `serverless_gpu` provides the `@distributed` decorator, which runs a training
+function across the GPUs of the node. Since October 13, 2026, the package gets no new features.
+
+From version 6, the GPU environment includes `databricks-sdk-air`, with equivalent APIs under
+`databricks.air`. Its `@distributed` decorator is in Beta. Versions 5 and below include only
+`serverless_gpu`, so keep the old import there. The docs cover AI Runtime on AWS and Azure, and
+availability depends on the Geo.
+
+## What to do
+
+Connect the notebook to GPU environment version 6, then change the import and the arguments. The
+following function reports from each GPU of an 8xH100 node:
+
+``` python
+# Before: from serverless_gpu import distributed
+from databricks.air import distributed
+
+# Before: @distributed(gpus=8, gpu_type="H100")
+@distributed(num_accelerators=8, accelerator_type="GPU_8xH100")
+def train():
+    import os
+    import torch
+    import torch.distributed as dist
+
+    torch.cuda.set_device(int(os.environ["LOCAL_RANK"]))
+    dist.init_process_group("nccl")
+    print(f"Rank {dist.get_rank()} of {dist.get_world_size()}")
+    dist.destroy_process_group()
+
+train.distributed()
+```
+
+The output appears in the **Logs** tab of the MLflow run. If you use `serverless_gpu.data`, import
+`databricks.air.data` instead.
+
+## Watch for
+
+-   **In version 6, the old import works only in the Standard environment.** The platform release note says
+    that version 6 includes both packages. The package list for version 6 excludes `serverless_gpu` from the
+    Databricks AI environment, which is the one a GPU notebook gets if you don't select a base environment.
+-   **The old argument names expire too.** `databricks.air` accepts `gpus` and `gpu_type` with a
+    `FutureWarning`. That support ends in version 7.
+-   **The accelerator type now includes the GPU count.** It must match the accelerator that your notebook is
+    connected to, or the workload fails. If you omit it, the SDK detects it.
+
+## References & Further Reading
+
+-   [Migrate from `serverless_gpu`](https://learn.microsoft.com/en-us/azure/databricks/machine-learning/ai-runtime/connecting/distributed-training#migrate-serverless-gpu)
+-   [AI Runtime environment version 6](https://learn.microsoft.com/en-us/azure/databricks/release-notes/serverless/environment-version/six-gpu)
+-   [Databricks AI Runtime SDK API reference](https://api-docs.databricks.com/python/databricks-sdk-air/api/reference.html)
+-   [October 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/october)

@@ -1,0 +1,96 @@
+---
+title: "Find which segments moved a metric with ai_top_drivers"
+description: "ai_top_drivers is GA. It compares a control group with a test group and ranks the dimension values that contribute most to the change, in one SQL statement."
+date: "2027-01-10"
+date-format: "DD/MM/YYYY"
+categories: [AI, sql, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - ai-top-drivers
+    - ai-functions
+    - root-cause-analysis
+    - sql
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN NOT MATCHED THEN INSERT` | GA | December 2026
+:::
+
+## Summary
+
+-   `ai_top_drivers` ranks the dimension values, and pairs of values, behind a change in a metric.
+-   You label each row as control or test. The function does the grouping and the comparison.
+-   Cast numeric IDs to `STRING` first, or they can end up in `low`, `medium`, and `high` ranges.
+
+## What changed
+
+When revenue drops, you usually write one `GROUP BY` per dimension, then more for each
+combination, and compare the results by eye.
+
+`ai_top_drivers` runs that search in one call. It launched in Beta in October 2026 and became
+generally available on December 11, 2026, in Databricks SQL and Databricks Runtime. It needs
+Databricks Runtime 16.1 or above with Photon, or a pro or serverless SQL warehouse with Photon.
+It runs on the compute you call it from, with no separate inference charge.
+
+## Try it
+
+The following query compares two weeks of sales. In the sample data, total revenue falls by
+440, and app sales in store 205 fall by 450.
+
+``` sql
+WITH sales AS (
+  SELECT * FROM VALUES
+    (DATE '2026-11-23', 101, 'web', 400.00),
+    (DATE '2026-11-23', 101, 'app', 300.00),
+    (DATE '2026-11-23', 205, 'web', 500.00),
+    (DATE '2026-11-23', 205, 'app', 600.00),
+    (DATE '2026-11-30', 101, 'web', 410.00),
+    (DATE '2026-11-30', 101, 'app', 310.00),
+    (DATE '2026-11-30', 205, 'web', 490.00),
+    (DATE '2026-11-30', 205, 'app', 150.00)
+    AS t(week_start, store_id, channel, revenue)
+),
+labeled AS (
+  SELECT
+    CAST(store_id AS STRING)       AS store_id,  -- segment by exact value
+    channel,
+    revenue,
+    week_start = DATE '2026-11-30' AS is_test    -- false = control, true = test
+  FROM sales
+)
+SELECT *
+FROM ai_top_drivers(
+  input      => TABLE(labeled),
+  metric     => 'revenue',
+  is_test    => 'is_test',
+  dimensions => ARRAY('store_id', 'channel')
+)
+ORDER BY ABS(change) DESC;
+```
+
+Each row describes a segment in `contributor`, with `metric_control`, `metric_test`, `change`,
+`relative_change`, and `support`. The `["all"]` row is the total.
+
+## Watch for
+
+-   **Numeric IDs are treated as quantities.** High-cardinality numeric columns are grouped into
+    ranges, so a ZIP code can come back as `high (>10044)`. Cast IDs to `STRING`.
+-   **Small segments are hidden.** `min_support` defaults to `0.05`, so a segment that covers less
+    than 5% of the rows doesn't appear. Lower it to look at the long tail.
+-   **Nulls disappear first.** Rows with a `NULL` metric or `is_test` are dropped before the
+    analysis. If a missing metric means zero, replace it with `coalesce` first.
+
+In some workspaces, including those with the compliance security profile, a workspace admin must
+turn on **Predictive AI Functions** from the **Previews** page. Databricks plans to make the
+function available by default with that profile from mid-January 2027.
+
+## References & Further Reading
+
+-   [`ai_top_drivers` function](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/functions/ai_top_drivers)
+-   [What's coming](https://learn.microsoft.com/en-us/azure/databricks/release-notes/whats-coming)
+-   [Costs for AI Function workloads](https://learn.microsoft.com/en-us/azure/databricks/large-language-models/ai-functions#costs)
+-   [December 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/december)

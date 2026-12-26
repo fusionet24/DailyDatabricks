@@ -1,0 +1,74 @@
+---
+title: "Repair a failed task while the rest of the run continues"
+description: "Lakeflow Jobs can now repair finished tasks in a job run that is still running. Fix one branch without waiting for the others to end."
+date: "2027-01-20"
+date-format: "DD/MM/YYYY"
+categories: [Data Engineering, Lakeflow, jobs, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - lakeflow-jobs
+    - repair-run
+    - job-failures
+    - jobs-api
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | GA | December 2026
+:::
+
+## Summary
+
+-   You can repair finished tasks in a job run while its other tasks keep running.
+-   Finished means failed, canceled, skipped, or succeeded.
+-   A repair re-runs each task from the beginning, so a task that appends can write rows twice.
+
+## What changed
+
+**Repair run** re-runs the failed part of a multi-task job instead of the whole job. Before December
+2026, the run had to end first. If one branch failed after 10 minutes and another needed four more
+hours, the repair waited four hours.
+
+Since December 7, 2026, you don't wait. Fix the notebook, the task settings, or the cluster settings,
+and then repair the task. The repair uses the current settings.
+
+## Try it
+
+The following command repairs the failed `orders_ingest` task and every task that depends on it.
+Replace the run ID and the task key with your own.
+
+``` bash
+databricks api post /api/2.2/jobs/runs/repair --json '{
+  "run_id": 455644833,
+  "rerun_tasks": ["orders_ingest"],
+  "rerun_dependent_tasks": true
+}'
+```
+
+The response returns a `repair_id`. To repair the same run again, send that value as
+`latest_repair_id`. The command calls the API directly because the CLI reference for
+`databricks jobs repair-run` still says that the run must not be in progress.
+
+In the UI, open the run and click **Repair run**.
+
+## Watch for
+
+**One unfinished task rejects the whole request.** That includes a dependent task that you pull in
+with `rerun_dependent_tasks`. Wait for it to finish, or cancel it and wait for the cancellation to
+complete.
+
+**Partial writes stay.** If a task wrote some of its output before it failed, the repair can duplicate
+that data. Use merge or overwrite instead of append.
+
+**The task graph can't change.** Don't add tasks, remove tasks, or change dependencies before a
+repair. You also can't repair a single iteration of a `For each` task, or a job that has only one
+task.
+
+## References & Further Reading
+
+-   [Re-run failed and skipped tasks](https://learn.microsoft.com/en-us/azure/databricks/jobs/repair-job-failures#repair-run)
+-   [Jobs API: Repair a job run](https://docs.databricks.com/api/workspace/jobs/repairrun)
+-   [December 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/december)

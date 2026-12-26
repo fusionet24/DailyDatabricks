@@ -1,0 +1,87 @@
+---
+title: "Resize a stateful stream without a new checkpoint"
+description: "On-demand state repartitioning is GA. Change the partition count of a stateful streaming query with one configuration and a restart, and keep the checkpoint."
+date: "2027-01-29"
+date-format: "DD/MM/YYYY"
+categories: [Performance, streaming, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - structured-streaming
+    - state-repartitioning
+    - shuffle-partitions
+    - checkpoint
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | GA | October 2026
+:::
+
+## Summary
+
+-   Set `spark.sql.streaming.stateStore.partitions` and restart the query to change its partition count.
+-   The query redistributes its state into the new partitions and continues from the same checkpoint.
+-   You need Databricks Runtime 18 LTS or above and the RocksDB state store.
+
+## What changed
+
+The shuffle partition count of a stateful query used to be fixed when the checkpoint was created. The
+default is 200. To apply another number, you started over with a new checkpoint and lost the state.
+
+On-demand state repartitioning entered Public Preview in June 2026 and became generally available on
+October 13, 2026. It covers Structured Streaming queries and Lakeflow pipelines.
+
+## Try it
+
+The following code starts a windowed count with the default 200 partitions, stops it, and restarts it
+with 100 on the same checkpoint. Run it on classic compute. Serverless notebooks and jobs don't support
+the default trigger, and they don't let you
+[set this property](https://learn.microsoft.com/en-us/azure/databricks/spark/conf#serverless).
+
+``` python
+from pyspark.sql.functions import expr, window
+
+spark.sql("CREATE SCHEMA IF NOT EXISTS main.state_demo")
+spark.sql("CREATE VOLUME IF NOT EXISTS main.state_demo.checkpoints")
+
+def start_query():
+    return (
+        spark.readStream.format("rate").load()
+        .withWatermark("timestamp", "10 minutes")
+        .groupBy(window("timestamp", "5 minutes"), expr("value % 10").alias("key"))
+        .count()
+        .writeStream
+        .outputMode("append")
+        .option("checkpointLocation", "/Volumes/main/state_demo/checkpoints/counts")
+        .toTable("main.state_demo.counts")
+    )
+
+query = start_query()
+
+# Later, when 200 partitions turn out to be too many:
+query.stop()
+spark.conf.set("spark.sql.streaming.stateStore.partitions", "100")
+query = start_query()
+```
+
+In a pipeline, pass the same key in `spark_conf` on `@dp.table` or `@dp.append_flow`, or add a `SET`
+statement before `CREATE OR REFRESH STREAMING TABLE`.
+
+## Watch for
+
+-   **The old setting still does nothing.** A stateful query with a checkpoint ignores a new value of
+    `spark.sql.shuffle.partitions`. Only the `stateStore` key resizes it, and it wins when both are set.
+-   **The query pauses while it moves state.** It finishes the last planned micro-batch, repartitions,
+    and then resumes. Large state takes longer. Read `controlBatch.REPARTITION` in the `durationMs`
+    metrics of `StreamingQueryProgress` to see how long.
+-   **RocksDB is required.** It is the default state store in Databricks Runtime 17.3 LTS and above.
+
+## References & Further Reading
+
+-   [On-demand state repartitioning for stateful streaming queries](https://learn.microsoft.com/en-us/azure/databricks/structured-streaming/state-repartitioning)
+-   [Monitoring Structured Streaming queries](https://learn.microsoft.com/en-us/azure/databricks/structured-streaming/stream-monitoring)
+-   [Serverless compute limitations](https://learn.microsoft.com/en-us/azure/databricks/compute/serverless/limitations)
+-   [October 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/october)

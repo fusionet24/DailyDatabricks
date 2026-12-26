@@ -1,0 +1,68 @@
+---
+title: "Set a statement timeout per SQL warehouse"
+description: "Warehouse-level statement timeouts are GA. Give the dashboard warehouse 15 minutes and the ETL warehouse 4 hours, without changing the workspace default."
+date: "2027-01-07"
+date-format: "DD/MM/YYYY"
+categories: [sql, cost, governance, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - sql-warehouse
+    - statement-timeout
+    - cost
+    - configuration
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | GA | November 2026
+:::
+
+## Summary
+
+-   Set `statement_timeout` on a single SQL warehouse, in seconds, from 0 to 172800.
+-   A session value overrides the warehouse value, and the warehouse value overrides the workspace value.
+-   Changing the value restarts a running warehouse.
+
+## What changed
+
+The system default lets a statement run for 172800 seconds, which is two days. A workspace admin
+can lower it, but that value applies to every warehouse. A limit that suits dashboards then cancels
+the nightly load.
+
+Warehouse-level timeouts arrived in Beta on July 21, 2026, through the REST API only. They became
+generally available on November 20, 2026. The field is now also available in the Databricks SDKs,
+Terraform, and Declarative Automation Bundles.
+
+## Try it
+
+The following Databricks CLI command limits statements on one warehouse to 15 minutes. You need
+the CAN MANAGE permission on the warehouse, or you must own it. A running warehouse restarts, so
+choose a quiet period.
+
+``` bash
+databricks api post /api/2.0/sql/warehouses/<warehouse-id>/edit \
+  --json '{"statement_timeout": 900}'
+```
+
+To check the value in effect, run `SET STATEMENT_TIMEOUT;` on that warehouse. In a bundle, set
+`statement_timeout` on the `sql_warehouse` resource, which requires Databricks CLI 1.21.0 or above.
+
+## Watch for
+
+-   **Sessions can override it.** Anyone who runs `SET STATEMENT_TIMEOUT = 86400` gets a day in
+    that session. The warehouse value can also be longer than the workspace value.
+-   **`0` removes the warehouse setting.** Statements then fall back to the workspace value, or to
+    two days if there is none.
+-   **The setting isn't in the UI.** Keep it in Terraform or a bundle, where your team can review
+    it.
+
+## References & Further Reading
+
+-   [Statement timeout on a SQL warehouse](https://learn.microsoft.com/en-us/azure/databricks/compute/sql-warehouse/warehouse-behavior#statement-timeout)
+-   [`STATEMENT_TIMEOUT` parameter](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/parameters/statement_timeout)
+-   [Update a warehouse (REST API)](https://docs.databricks.com/api/workspace/warehouses/edit)
+-   [Set workspace-level SQL warehouse defaults](WorkspaceDefaults.qmd)
+-   [November 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/november)

@@ -1,0 +1,88 @@
+---
+title: "Run a Lakeflow pipeline flow in real-time mode"
+description: "Real-time mode in Lakeflow pipelines is GA on classic and serverless compute. Send records from Kafka to a sink with latency as low as five milliseconds."
+date: "TBD"
+date-format: "DD/MM/YYYY"
+categories: [Data Engineering, Lakeflow, streaming, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - lakeflow
+    - pipelines
+    - real-time-mode
+    - kafka
+    - streaming
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | GA | October 2026
+:::
+
+## Summary
+
+-   Real-time mode targets sub-second end-to-end latency, as low as five milliseconds.
+-   You turn it on in the pipeline configuration, and then on each flow, with `@dp.update_flow` and a sink as the target.
+-   Delta tables aren't supported as a source or as a sink.
+
+## What changed
+
+Real-time mode in Structured Streaming became generally available on classic compute in March 2026,
+for queries that you run outside a pipeline. The pipeline version followed as a Public Preview in
+May. Since October 29, 2026, it is generally available on classic and serverless compute.
+
+## Try it
+
+The following flow reads payments from one Kafka topic and forwards the large ones to another. Replace
+the placeholders and add the authentication options that your brokers need:
+
+``` python
+# Pipeline settings:
+#   "continuous": true
+#   "configuration": {"spark.databricks.streaming.realTimeMode.enabled": "true"}
+from pyspark import pipelines as dp
+
+dp.create_sink("large_payments_sink", "kafka", {
+    "kafka.bootstrap.servers": "<bootstrap-servers>",
+    "topic": "<output-topic>",
+})
+
+@dp.update_flow(
+    name="large_payments_flow",
+    target="large_payments_sink",
+    spark_conf={
+        "pipelines.trigger": "RealTime",
+        "pipelines.trigger.interval": "5 minutes",  # checkpoint interval, not latency
+    },
+)
+def large_payments_flow():
+    return (
+        spark.readStream
+        .format("kafka")
+        .option("kafka.bootstrap.servers", "<bootstrap-servers>")
+        .option("subscribe", "<input-topic>")
+        .load()
+        .selectExpr("CAST(key AS STRING) AS key", "CAST(value AS STRING) AS value")
+        .where("TRY_CAST(get_json_object(value, '$.amount') AS DOUBLE) > 1000")
+    )
+```
+
+## Watch for
+
+-   **Don't start it from a scheduled job.** Real-time mode needs a continuous pipeline. A triggered or
+    scheduled job runs its pipeline as a single update, even if **Pipeline mode** is continuous. Use a
+    continuous job.
+-   **Classic compute needs a task slot for every task.** All stages run at the same time. A source with
+    8 Kafka partitions and a shuffle of 20 needs 28 slots.
+-   **Plan for one real-time flow per pipeline.** More flows compete for slots, which adds latency. The
+    exception is a serverless pipeline on the preview channel, where Databricks reserves slots for each
+    flow. That capability is in Beta.
+
+## References & Further Reading
+
+-   [Use real-time mode in Lakeflow pipelines](https://learn.microsoft.com/en-us/azure/databricks/ldp/real-time)
+-   [`update_flow`](https://learn.microsoft.com/en-us/azure/databricks/ldp/developer/ldp-python-ref-update-flow)
+-   [Triggered vs. continuous pipeline mode](https://learn.microsoft.com/en-us/azure/databricks/ldp/concepts/pipeline-mode)
+-   [October 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/october)

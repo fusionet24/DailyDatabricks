@@ -1,0 +1,240 @@
+---
+title: "Change one VARIANT field without rebuilding the document"
+description: "New SQL functions set, insert, delete, append, and pick paths inside a VARIANT value. Learn which one to use, and how to stop a NULL from erasing the whole document."
+date: "2027-01-13"
+date-format: "DD/MM/YYYY"
+categories: [Data Engineering, sql, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - sql
+    - variant
+    - json
+    - semi-structured
+    - variant-set
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN NOT MATCHED THEN INSERT` | GA | November 2026
+:::
+
+## Summary
+
+-   `variant_set`, `variant_insert`, `variant_delete`, and `variant_array_append` change a path inside a `VARIANT` value. `variant_pick` and `variant_strip_nulls` reduce it.
+-   `variant_set` overwrites a field that exists. `variant_insert` raises an error on it.
+-   A SQL `NULL` value, or a failed `try_` call, returns `NULL` for the whole document. In an `UPDATE`, that erases the row's data.
+
+## The problem
+
+Reading a field from a `VARIANT` takes one expression: `doc:status`. Writing one back takes a
+detour. To change a status or drop an access token, you convert the document to a string or a
+struct, edit it, and convert it again. A struct needs a fixed schema, which is what `VARIANT` lets
+you avoid.
+
+As of November 19, 2026, six SQL functions edit the value directly. One of them,
+`variant_strip_nulls`, was already in Databricks Runtime 19 in September. Each function takes a
+`VARIANT` and returns a new one. The input isn't modified, so a `SELECT` is a safe way to preview an
+edit before you run it in an `UPDATE`.
+
+## Before you begin
+
+You need a SQL warehouse, or compute running Databricks Runtime 19 or above. Tables with `VARIANT`
+columns work from Databricks Runtime 15.4 LTS, but these functions don't.
+
+The table example also needs permission to create a schema in a catalog. This guide uses `main`.
+
+## Edit a document
+
+The following query applies four separate edits to the same order:
+
+``` sql
+WITH orders AS (
+  SELECT parse_json('{"id": 17, "items": ["pen", "ink"], "status": "new"}') AS doc
+)
+SELECT
+  variant_set(doc, '$.status', 'paid')         AS set_status,
+  variant_insert(doc, '$.items[1]', 'cap')     AS insert_item,
+  variant_array_append(doc, '$.items', 'nib')  AS append_item,
+  variant_delete(doc, '$.items')               AS delete_items
+FROM orders;
+```
+
+``` text
+set_status    {"id":17,"items":["pen","ink"],"status":"paid"}
+insert_item   {"id":17,"items":["pen","cap","ink"],"status":"new"}
+append_item   {"id":17,"items":["pen","ink","nib"],"status":"new"}
+delete_items  {"id":17,"status":"new"}
+```
+
+Paths start with `$`, and array indexes start at zero. The order of keys in the printed JSON isn't
+guaranteed.
+
+`variant_set` and `variant_insert` look alike until the path exists:
+
+| Situation | `variant_set` | `variant_insert` |
+|---|---|---|
+| Object field exists | Replaces the value | Raises `VARIANT_DUPLICATE_KEY` |
+| Object field is missing | Creates it | Creates it |
+| Array index exists | Replaces the element | Shifts later elements right |
+| Array index equals the length | Appends | Appends |
+| Array index is larger | Pads with variant nulls | Pads with variant nulls |
+
+To update a field only where it already exists, pass `false` as the fourth argument of
+`variant_set`. A missing path then leaves the document unchanged.
+
+## Combine several edits
+
+An `UPDATE` can assign a column only once, so two edits to `doc` have to be one expression. Pass
+the result of one call to the next. The innermost call runs first:
+
+``` sql
+SELECT variant_delete(
+         variant_set(
+           parse_json('{"email": "ada@example.com", "status": "new"}'),
+           '$.status', 'paid'),
+         '$.email') AS doc;
+```
+
+``` text
+doc
+-----------------
+{"status":"paid"}
+```
+
+From PySpark, call the same functions through `expr`:
+
+``` python
+from pyspark.sql import functions as F
+
+orders = spark.sql("""SELECT parse_json('{"id": 17, "status": "new"}') AS doc""")
+paid = orders.select(F.expr("variant_set(doc, '$.status', 'paid')").alias("doc"))
+paid.show(truncate=False)
+```
+
+## Keep only the fields you want
+
+`variant_delete` removes the paths you name. A sensitive field that a producer adds next month
+passes through. `variant_pick` keeps the paths you name and drops the rest, so prefer it when you
+share data:
+
+``` sql
+WITH events AS (
+  SELECT parse_json(
+    '{"device": {"id": "d-9", "ip": "10.0.0.7", "os": null}, "token": "abc", "ts": 1767225600}'
+  ) AS doc
+)
+SELECT
+  variant_pick(doc, '$.device.id', '$.device.os', '$.ts') AS picked,
+  variant_strip_nulls(
+    variant_pick(doc, '$.device.id', '$.device.os', '$.ts')
+  ) AS stripped
+FROM events;
+```
+
+``` text
+picked    {"device":{"id":"d-9","os":null},"ts":1767225600}
+stripped  {"device":{"id":"d-9"},"ts":1767225600}
+```
+
+The parent object `device` survives, without the `ip` field. `variant_strip_nulls` then removes the
+null `os` field. By default it also removes null elements from arrays, which moves every later
+element. Pass `false` as the second argument when positions matter.
+
+## Update a table without losing rows
+
+Real documents disagree about their shape. In the following table, `meta` is an object in one row
+and a string in the other:
+
+``` sql
+CREATE SCHEMA IF NOT EXISTS main.variant_demo;
+
+CREATE TABLE main.variant_demo.orders (
+  order_id BIGINT,
+  doc      VARIANT
+);
+
+INSERT INTO main.variant_demo.orders VALUES
+  (1, parse_json('{"meta": {"source": "web"}, "status": "new"}')),
+  (2, parse_json('{"meta": "legacy", "status": "new"}'));
+```
+
+Setting `$.meta.region` works for order 1. For order 2, `variant_set` raises
+`VARIANT_PATH_TYPE_MISMATCH` and the `UPDATE` fails. `try_variant_set` returns `NULL` instead, and
+an unguarded `UPDATE` writes that `NULL` over the document.
+
+Update only the rows where the call succeeds:
+
+``` sql
+UPDATE main.variant_demo.orders
+SET doc = try_variant_set(doc, '$.meta.region', 'eu')
+WHERE try_variant_set(doc, '$.meta.region', 'eu') IS NOT NULL;
+
+SELECT order_id, doc FROM main.variant_demo.orders ORDER BY order_id;
+```
+
+``` text
+order_id  doc
+--------  ------------------------------------------------------
+1         {"meta":{"region":"eu","source":"web"},"status":"new"}
+2         {"meta":"legacy","status":"new"}
+```
+
+Then list the rows that were skipped. This query returns order 2:
+
+``` sql
+SELECT order_id, doc
+FROM main.variant_demo.orders
+WHERE doc IS NOT NULL
+  AND try_variant_set(doc, '$.meta.region', 'eu') IS NULL;
+```
+
+To remove the demo schema, run `DROP SCHEMA main.variant_demo CASCADE`.
+
+## Which function to use
+
+| You want to | Use |
+|---|---|
+| Write a value whether or not the field exists | `variant_set` |
+| Add a field, and fail if it is already there | `variant_insert` |
+| Add an element to the end of an existing array | `variant_array_append` |
+| Remove fields or elements that you can name | `variant_delete` |
+| Remove everything except the fields that you can name | `variant_pick` |
+| Drop null fields | `variant_strip_nulls` |
+
+`variant_set`, `variant_insert`, and `variant_array_append` have `try_` versions.
+
+## Watch for
+
+**A SQL `NULL` differs from a JSON null.** `variant_set(doc, '$.coupon', NULL)` returns `NULL` in
+place of the document. To store a null in the field, pass `parse_json('null')`.
+
+**A string stays a string.** `variant_set(doc, '$.meta', '{"source": "web"}')` stores the JSON text
+as one string value. To write an object or an array, wrap the text in `parse_json`.
+
+**Paths are case-sensitive.** `variant_set(doc, '$.Status', 'paid')` finds no `Status` field, so it
+adds one next to `status`. No error is raised. Passing `false` as the fourth argument prevents it.
+
+**`variant_array_append` doesn't create arrays.** If the path is missing, you get the document back
+unchanged. To create the array, use `variant_set` with an index, such as `'$.tags[0]'`.
+
+**Deletes run from left to right.** Each deletion shifts the array before the next path applies.
+`variant_delete(parse_json('[1, 2, 3]'), '$[0]', '$[1]')` returns `[2]`. List the highest index
+first to remove the elements you meant.
+
+**`try_` doesn't catch every error.** It covers duplicate fields and incompatible types. A malformed
+path still raises `INVALID_VARIANT_PATH`, and an oversized result still raises
+`VARIANT_SIZE_LIMIT`. A `VARIANT` column holds values up to 128 MiB.
+
+## References & Further Reading
+
+-   [`variant_set` function](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/functions/variant_set)
+-   [`variant_insert` function](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/functions/variant_insert)
+-   [`variant_delete` function](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/functions/variant_delete)
+-   [`variant_pick` function](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/functions/variant_pick)
+-   [`variant_strip_nulls` function](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/functions/variant_strip_nulls)
+-   [`UPDATE` statement](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/delta-update)
+-   [`VARIANT` limitations](https://learn.microsoft.com/en-us/azure/databricks/tables/features/variant)
+-   [November 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/november)

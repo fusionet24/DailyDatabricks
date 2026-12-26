@@ -1,0 +1,214 @@
+---
+title: "Preview a liquid clustering conversion before you run it"
+description: "Add DRY RUN to REPLACE PARTITIONED BY WITH CLUSTER BY to see how many data files the conversion rewrites. The statement reports the cost and leaves the table alone."
+date: "2027-01-25"
+date-format: "DD/MM/YYYY"
+categories: [Delta, sql, Performance, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - delta
+    - liquid-clustering
+    - partitioning
+    - dry-run
+    - alter-table
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | GA | December 2026
+:::
+
+## Summary
+
+-   Add `DRY RUN` to `ALTER TABLE ... REPLACE PARTITIONED BY WITH CLUSTER BY` to see how many files, and how many bytes, the conversion rewrites. The table is not modified.
+-   Files written before Databricks Runtime 18.0 usually cause the rewrite, because they don't store the partition columns.
+-   The report covers the conversion only. It does not estimate the `OPTIMIZE` run that clusters the data afterward.
+
+## The problem
+
+You have a table partitioned by date and region, and you want liquid clustering instead. Since
+June 2026, one generally available statement converts the table in place. What it lacked was a
+price. The same statement can leave every data file alone on one table and rewrite all of them on
+the next, and until now you found out which by running it.
+
+As of December 2026, the statement accepts `DRY RUN`. It validates the conversion, counts the
+files that need a rewrite, and stops there.
+
+## Before you begin
+
+You need the following:
+
+-   A SQL warehouse, or compute running Databricks Runtime 19 or above. The conversion itself runs on 18.1 or above. Only the dry run needs 19.
+-   A partitioned Delta table, managed or external.
+-   Ownership of the table.
+-   To follow the example, permission to create a schema and tables in a catalog. This guide uses `main`.
+
+## Run a dry run
+
+The following statements create a small table partitioned by date and region:
+
+``` sql
+CREATE SCHEMA IF NOT EXISTS main.clustering_demo;
+
+CREATE TABLE main.clustering_demo.orders (
+  order_id    BIGINT,
+  customer_id BIGINT,
+  order_date  DATE,
+  region      STRING,
+  amount      DECIMAL(10, 2)
+)
+PARTITIONED BY (order_date, region);
+
+INSERT INTO main.clustering_demo.orders VALUES
+  (1, 501, DATE '2026-12-01', 'EMEA', 120.00),
+  (2, 502, DATE '2026-12-01', 'AMER',  75.50),
+  (3, 501, DATE '2026-12-02', 'EMEA', 310.00),
+  (4, 503, DATE '2026-12-02', 'APAC',  42.25);
+```
+
+Write the conversion you intend to run, then end it with `DRY RUN`:
+
+``` sql
+ALTER TABLE main.clustering_demo.orders
+  REPLACE PARTITIONED BY WITH CLUSTER BY (order_date, region, customer_id) DRY RUN;
+```
+
+The result is one row with one column, `metrics`. It is a struct with three fields:
+
+| Field | Type | What it reports |
+|---|---|---|
+| `filesRewrite` | `STRUCT<numFiles: BIGINT, totalSize: BIGINT>` | Data files the conversion would rewrite, and their size in bytes |
+| `filesTotal` | `STRUCT<numFiles: BIGINT, totalSize: BIGINT>` | All data files in the table, and their size in bytes |
+| `rowTrackingBackfillNeeded` | `BOOLEAN` | Whether the conversion enables row tracking and backfills row IDs |
+
+## Read the result
+
+The conversion rewrites every data file that doesn't contain all of the partition columns. That
+rule explains why two tables of the same size report different numbers.
+
+Before Databricks Runtime 18.0, partitioned Delta tables kept partition values in the transaction
+log and the directory paths, and left them out of the Parquet files. From 18.0 on, newly written
+files include them. So `filesRewrite` is mostly a count of files that predate that change.
+
+The demo table was written on a newer runtime, so `filesRewrite.numFiles` should be `0`. Run the
+same statement against a table that has been loading for two years and expect a different answer.
+
+| Result | What it means | What to do |
+|---|---|---|
+| `filesRewrite.numFiles` is `0` | Every file already has the partition columns | Convert, and plan for `OPTIMIZE` |
+| `filesRewrite` is close to `filesTotal` | Most files are old, so the conversion rewrites most of the table | Pick a quiet window and size compute for `filesRewrite.totalSize` |
+| `rowTrackingBackfillNeeded` is `true` | The conversion also assigns row IDs to existing rows | Allow extra time, and check that external writers support row tracking |
+| The statement raises an error | The conversion would raise the same error | Fix the cause before you schedule anything |
+
+## Rank the partitioned tables in a schema
+
+One dry run answers a question about one table. To decide where to start, run it across a schema
+and sort by bytes. The following notebook cell reads the partitioned Delta tables from
+`information_schema` and dry-runs each one with its current partition columns as clustering keys:
+
+``` python
+CATALOG = "main"
+SCHEMA = "clustering_demo"
+
+tables = spark.sql(f"""
+    SELECT DISTINCT t.table_name
+    FROM {CATALOG}.information_schema.tables AS t
+    JOIN {CATALOG}.information_schema.columns AS c
+      ON  c.table_schema = t.table_schema
+      AND c.table_name   = t.table_name
+    WHERE t.table_schema = '{SCHEMA}'
+      AND t.table_type IN ('MANAGED', 'EXTERNAL')
+      AND t.data_source_format = 'DELTA'
+      AND c.partition_index IS NOT NULL
+""").collect()
+
+rows = []
+for t in tables:
+    name = f"`{CATALOG}`.`{SCHEMA}`.`{t.table_name}`"
+    try:
+        m = spark.sql(
+            f"ALTER TABLE {name} REPLACE PARTITIONED BY WITH CLUSTER BY DRY RUN"
+        ).first()["metrics"]
+        rows.append((
+            t.table_name,
+            m["filesRewrite"]["numFiles"],
+            m["filesTotal"]["numFiles"],
+            m["filesRewrite"]["totalSize"],
+            m["rowTrackingBackfillNeeded"],
+            None,
+        ))
+    except Exception as e:
+        rows.append((t.table_name, None, None, None, None, str(e)[:200]))
+
+report = spark.createDataFrame(rows, """
+    table_name STRING, rewrite_files BIGINT, total_files BIGINT,
+    rewrite_bytes BIGINT, row_id_backfill BOOLEAN, error STRING
+""")
+display(report.orderBy("rewrite_bytes", ascending=False))
+```
+
+The `error` column matters as much as the sizes. A dry run performs the same validation as the
+conversion, so a table that can't be converted shows up here instead of in a change window.
+
+## Convert, then cluster
+
+When the numbers are acceptable, remove `DRY RUN` and run the conversion. Then run `OPTIMIZE`,
+because existing data doesn't benefit from new clustering columns until you do:
+
+``` sql
+ALTER TABLE main.clustering_demo.orders
+  REPLACE PARTITIONED BY WITH CLUSTER BY (order_date, region, customer_id);
+
+OPTIMIZE main.clustering_demo.orders;
+
+DESCRIBE HISTORY main.clustering_demo.orders;
+```
+
+To verify the conversion, look for `REPLACE PARTITIONED BY WITH CLUSTER BY` in the history. Any
+`REORG` and `UPGRADE PROTOCOL` operations next to it belong to the conversion too.
+
+The partition columns you keep become hierarchical clustering keys, which take priority over the
+other keys. Here, `order_date` and `region` come first, and `customer_id` is a standard key.
+
+To clean up, run `DROP SCHEMA main.clustering_demo CASCADE`.
+
+## Watch for
+
+**The `OPTIMIZE` bill is separate.** `filesRewrite` depends on which files lack partition columns.
+It says nothing about how far your new keys are from the old layout. Clustering columns that are
+very different from the partition columns trigger a large reclustering operation on the first
+`OPTIMIZE` run, and a dry run that reports `0` doesn't warn you about it.
+
+**Timestamp partition columns raise an error.** The conversion can't generate statistics
+automatically for a timestamp partition column that you keep as a clustering key. Turn off the
+automatic step, convert, and compute the statistics yourself:
+
+``` sql
+SET spark.databricks.delta.liquidConversion.statsGeneration.enabled = false;
+ALTER TABLE <table> REPLACE PARTITIONED BY WITH CLUSTER BY (<timestamp_col>, <other_col>);
+ANALYZE TABLE <table> COMPUTE DELTA STATISTICS;
+```
+
+**A dry run still reads the table.** It opens the footer of the table's Parquet data files, so it
+can take some time on a table with many files. The loop above pays that cost for every table.
+
+**Streaming readers need a plan.** Batch reads continue during the conversion. A stream that reads
+the table without schema tracking raises an exception, and you restart it with a new checkpoint
+location and start version.
+
+**Some tables are out of scope.** Streaming tables and materialized views created in Lakeflow
+pipelines change through the pipeline definition. Tables shared through OpenSharing with partition
+filtering are not supported. Managed Iceberg tables already use their partition definitions as
+clustering keys, so the command raises an error on them.
+
+## References & Further Reading
+
+-   [Convert a partitioned table to liquid clustering](https://learn.microsoft.com/en-us/azure/databricks/tables/convert-to-liquid-clustering)
+-   [Use liquid clustering for tables](https://learn.microsoft.com/en-us/azure/databricks/tables/clustering)
+-   [`ALTER TABLE` syntax and permissions](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/sql-ref-syntax-ddl-alter-table)
+-   [Row tracking](https://learn.microsoft.com/en-us/azure/databricks/tables/features/row-tracking)
+-   [Databricks Runtime 18.0 release notes, partition column change](https://learn.microsoft.com/en-us/azure/databricks/release-notes/runtime/18.0)
+-   [December 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/december)
