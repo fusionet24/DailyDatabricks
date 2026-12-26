@@ -1,0 +1,141 @@
+{
+  "slug": "cost-table",
+  "clause": "INSERT",
+  "status": "Beta",
+  "released": "December 2026",
+  "title": {
+    "eyebrow": "Billing system tables",
+    "headline": [
+      "Costs without",
+      "the price join"
+    ],
+    "sub": "system.billing.cost holds the cost of each usage record in US dollars, add-ons and discounts included.",
+    "pill": "SELECT * FROM system.billing.cost LIMIT 10;"
+  },
+  "slides": [
+    {
+      "kind": "points",
+      "side": [
+        "The old",
+        "join"
+      ],
+      "heading": "The usage table counts DBUs, not dollars",
+      "points": [
+        {
+          "title": "Join list_prices on the SKU",
+          "text": "Then match the usage time to the price validity window, and multiply."
+        },
+        {
+          "title": "You get a list price",
+          "text": "Your contract discount isn't in it."
+        },
+        {
+          "title": "You estimate the add-ons",
+          "text": "Enhanced security and compliance becomes a flat percentage."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "side": [
+        "The new",
+        "query"
+      ],
+      "heading": "Cost per product, last 30 days",
+      "lang": "sql",
+      "code": "SELECT\n  billing_origin_product,\n  SUM(list_cost)      AS list_cost,\n  SUM(effective_cost) AS effective_cost\nFROM system.billing.cost\nWHERE usage_start_time >= current_date() - INTERVAL 30 DAYS\nGROUP BY billing_origin_product\nORDER BY list_cost DESC;",
+      "highlight": [
+        5
+      ],
+      "chips": [
+        "Add-ons included",
+        "Discounts included",
+        "Azure: list cost only"
+      ]
+    },
+    {
+      "kind": "table",
+      "side": [
+        "Sum all",
+        "rows"
+      ],
+      "heading": "One usage record, repriced",
+      "columns": [
+        "charge_type",
+        "record_type",
+        "effective_cost"
+      ],
+      "rows": [
+        [
+          "USAGE",
+          "ORIGINAL",
+          " 1.50"
+        ],
+        [
+          "USAGE",
+          "RETRACTION",
+          "-1.50"
+        ],
+        [
+          "USAGE",
+          "RESTATEMENT",
+          " 1.20"
+        ],
+        [
+          "ADD_ON",
+          "ORIGINAL",
+          " 0.15"
+        ],
+        [
+          "Sum",
+          "all rows",
+          " 1.35"
+        ],
+        [
+          "Sum",
+          "ORIGINAL only",
+          " 1.65"
+        ]
+      ],
+      "highlight": [
+        4
+      ],
+      "note": "Corrections are separate rows. A filter on ORIGINAL reports the old price."
+    },
+    {
+      "kind": "points",
+      "side": [
+        "The fine",
+        "print"
+      ],
+      "heading": "It's opt-in, and it isn't your invoice",
+      "points": [
+        {
+          "title": "An account admin has to turn it on",
+          "text": "In the account console, under Previews. Other users need a grant.",
+          "tag": "Beta"
+        },
+        {
+          "title": "Azure shows list cost only",
+          "text": "effective_cost is always NULL there, and for reseller contracts.",
+          "tag": "Azure"
+        },
+        {
+          "title": "What it leaves out",
+          "text": "Credits, support charges, commitment amortization, and taxes."
+        },
+        {
+          "title": "History starts on January 1, 2026",
+          "text": "For a comparison with 2025, keep the join to list_prices."
+        }
+      ]
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Ask an account admin",
+      "to turn it on"
+    ],
+    "code": "Previews > Cost System Table"
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "slug": "iceberg-transactions",
+  "clause": "UPDATE",
+  "status": "GA",
+  "released": "October 2026",
+  "title": {
+    "eyebrow": "Unity Catalog",
+    "headline": [
+      "Iceberg + Delta",
+      "in one commit"
+    ],
+    "sub": "Transactions are GA on Unity Catalog managed Iceberg tables. All writes commit, or none do.",
+    "pill": "BEGIN ATOMIC"
+  },
+  "slides": [
+    {
+      "kind": "compare",
+      "side": [
+        "Two into",
+        "one"
+      ],
+      "heading": "Iceberg orders, Delta audit, one commit",
+      "lang": "sql",
+      "left": {
+        "label": "Before",
+        "caption": "Two commits, unless in the Private Preview",
+        "code": "INSERT INTO main.demo.orders VALUES (1, 250.00);\nINSERT INTO main.demo.audit VALUES (1, current_timestamp());"
+      },
+      "right": {
+        "label": "Now",
+        "caption": "One commit, GA since October 14, 2026",
+        "code": "BEGIN ATOMIC\n  INSERT INTO main.demo.orders VALUES (1, 250.00);\n  INSERT INTO main.demo.audit VALUES (1, current_timestamp());\nEND;"
+      }
+    },
+    {
+      "kind": "code",
+      "side": [
+        "The",
+        "setup"
+      ],
+      "heading": "Both tables need catalog commits",
+      "lang": "sql",
+      "code": "CREATE TABLE main.demo.orders (\n  order_id BIGINT, amount DECIMAL(10, 2)\n)\nUSING ICEBERG\nTBLPROPERTIES ('delta.feature.catalogManaged' = 'supported');\n\nCREATE TABLE main.demo.audit ( -- Delta\n  order_id BIGINT, loaded_at TIMESTAMP\n)\nTBLPROPERTIES ('delta.feature.catalogManaged' = 'supported');",
+      "highlight": [
+        5,
+        10
+      ],
+      "note": "Managed Iceberg needs a workspace with serverless compute enabled, in a region that supports predictive optimization."
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Add a",
+        "guard"
+      ],
+      "heading": "A negative amount cancels both writes",
+      "lang": "sql",
+      "code": "BEGIN ATOMIC\n  INSERT INTO main.demo.orders VALUES (1, 250.00);\n  INSERT INTO main.demo.audit\n    SELECT order_id, current_timestamp()\n    FROM main.demo.orders;\n  IF (SELECT count(*) FROM main.demo.orders\n      WHERE amount < 0) > 0 THEN\n    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'amount < 0';\n  END IF;\nEND;",
+      "highlight": [
+        6,
+        7,
+        8
+      ],
+      "chips": [
+        "SQL warehouses",
+        "Serverless compute",
+        "DBR 18.0 or above"
+      ]
+    },
+    {
+      "kind": "points",
+      "side": [
+        "Before",
+        "you load"
+      ],
+      "heading": "No constraints, and more conflicts",
+      "points": [
+        {
+          "title": "No CHECK constraints",
+          "text": "On Databricks, constraints require Delta Lake. Guard with IF and SIGNAL."
+        },
+        {
+          "title": "Format version 2 conflicts more often",
+          "text": "The default outside Lakeflow pipelines. Transactions that update different rows in one file can conflict."
+        },
+        {
+          "title": "Version 3 detects conflicts by row",
+          "text": "Create the table with 'format-version' = 3. It requires DBR 18 LTS or above."
+        }
+      ]
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Find catalogManaged in",
+      "your table features"
+    ],
+    "code": "DESCRIBE DETAIL main.demo.orders; -- tableFeatures"
+  }
+}

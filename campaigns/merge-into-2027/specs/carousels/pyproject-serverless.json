@@ -1,0 +1,116 @@
+{
+  "slug": "pyproject-serverless",
+  "clause": "INSERT",
+  "status": "Beta",
+  "released": "October 2026",
+  "title": {
+    "eyebrow": "Serverless jobs",
+    "headline": [
+      "One dependency",
+      "list for job",
+      "and project"
+    ],
+    "sub": "A serverless job task can read pyproject.toml, so you don't keep two dependency lists in sync.",
+    "pill": "project_environment: ../pyproject.toml"
+  },
+  "slides": [
+    {
+      "kind": "code",
+      "side": [
+        "One",
+        "file"
+      ],
+      "heading": "Set packages and environment version",
+      "lang": "python",
+      "code": "# pyproject.toml\n[project]\nname = \"my-project\"\nversion = \"0.1.0\"\ndependencies = [\n    \"cowsay==6.1\",\n]\n\n[tool.databricks.environment]\nenvironment_version = \"6\"  # 5 or above",
+      "highlight": [
+        6,
+        10
+      ],
+      "chips": [
+        "Notebook tasks",
+        "Python script tasks",
+        "Python wheel tasks"
+      ]
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Drop",
+        "the copy"
+      ],
+      "heading": "Point the bundle job at that file",
+      "lang": "yaml",
+      "code": "resources:\n  jobs:\n    my_project_job:\n      environments:\n        - environment_key: project\n          spec:\n            project_environment: ../pyproject.toml\n      tasks:\n        - task_key: main\n          environment_key: project\n          spark_python_task:\n            python_file: ../src/main.py",
+      "highlight": [
+        7
+      ]
+    },
+    {
+      "kind": "points",
+      "side": [
+        "Before",
+        "it works"
+      ],
+      "heading": "Get the preview and CLI 1.21.0 first",
+      "points": [
+        {
+          "title": "A workspace admin turns it on",
+          "text": "The preview is Project-Scoped Shared Compute, on the Previews page.",
+          "tag": "Beta"
+        },
+        {
+          "title": "Databricks CLI 1.21.0 or above",
+          "text": "You need it when a bundle defines the job.",
+          "tag": "bundles"
+        },
+        {
+          "title": "project_environment stands alone in spec",
+          "text": "Leave out environment_version, base_environment, and dependencies."
+        },
+        {
+          "title": "The job overrides the notebook",
+          "text": "Its environment wins, also in dbutils.notebook.run() calls."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "side": [
+        "Stale",
+        "uv.lock"
+      ],
+      "heading": "An old lock file goes unnoticed",
+      "columns": [
+        "uv.lock",
+        "the job installs"
+      ],
+      "rows": [
+        [
+          "Up to date",
+          "the locked versions"
+        ],
+        [
+          "Outdated",
+          "from pyproject.toml, lock not enforced"
+        ],
+        [
+          "Missing",
+          "from pyproject.toml, no locked versions"
+        ]
+      ],
+      "highlight": [
+        1,
+        2
+      ],
+      "note": "This is for jobs that install only the dependencies. To install the project itself, uv.lock must be up to date."
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Check the lock file",
+      "before you deploy"
+    ],
+    "code": "uv lock --check"
+  }
+}

@@ -20,7 +20,7 @@ WHEN MATCHED THEN UPDATE SET external_delta_writes = 'GA'
 
 dailydatabricks.tips/s/external-delta-writes
 
-#MergeInto2027 #Databricks #DeltaLake #ApacheSpark
+#MergeInto2027 #Databricks #DeltaLake
 
 ## X and Bluesky
 

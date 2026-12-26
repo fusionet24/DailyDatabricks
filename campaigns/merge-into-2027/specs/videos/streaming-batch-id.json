@@ -1,0 +1,95 @@
+{
+  "slug": "streaming-batch-id",
+  "clause": "INSERT",
+  "status": "GA",
+  "released": "December 2026",
+  "title": {
+    "eyebrow": "Structured Streaming",
+    "headline": [
+      "One row per",
+      "key in every",
+      "micro-batch"
+    ],
+    "sub": "Use the batch ID as a key, and Spark works on one micro-batch at a time.",
+    "pill": "streaming_batch_id()",
+    "seconds": 4
+  },
+  "slides": [
+    {
+      "kind": "points",
+      "side": [
+        "Why it",
+        "breaks"
+      ],
+      "heading": "One user, two events, one MERGE",
+      "seconds": 7,
+      "points": [
+        {
+          "title": "User exists in the target",
+          "text": "Two source rows, one target row.",
+          "tag": "fails"
+        },
+        {
+          "title": "User is new",
+          "text": "Both rows go in, no error.",
+          "tag": "duplicate"
+        }
+      ]
+    },
+    {
+      "kind": "visual",
+      "side": [
+        "Rank",
+        "per batch"
+      ],
+      "heading": "Keep the latest event per user",
+      "visual": "MicroBatches",
+      "seconds": 9
+    },
+    {
+      "kind": "code",
+      "side": [
+        "In the",
+        "query"
+      ],
+      "heading": "Partition by the batch ID and the key",
+      "lang": "python",
+      "seconds": 9,
+      "code": "from pyspark.sql import Window, functions as F\n\nw = (Window.partitionBy(F.streaming_batch_id(), \"user_id\")\n     .orderBy(F.col(\"ts\").desc()))\nlatest = (\n    spark.readStream.table(\"main.demo.user_events\")\n    .withColumn(\"rn\", F.row_number().over(w))\n    .filter(F.col(\"rn\") == 1)\n    .drop(\"rn\")\n)",
+      "highlight": [
+        3
+      ],
+      "chips": [
+        "DBR 19 and above",
+        "On serverless, use SQL"
+      ]
+    },
+    {
+      "kind": "points",
+      "side": [
+        "Late or",
+        "tied"
+      ],
+      "heading": "The window misses two cases",
+      "seconds": 7,
+      "points": [
+        {
+          "title": "Older event in a later batch",
+          "text": "Guard the MERGE: WHEN MATCHED AND s.ts > t.ts"
+        },
+        {
+          "title": "Two events, same ts",
+          "text": "row_number() can pick either. Add a tiebreaker."
+        }
+      ]
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Dedupe in the query,",
+      "not in foreachBatch"
+    ],
+    "code": "PARTITION BY streaming_batch_id(), user_id",
+    "seconds": 4
+  }
+}

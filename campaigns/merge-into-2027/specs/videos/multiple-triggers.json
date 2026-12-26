@@ -1,0 +1,99 @@
+{
+  "slug": "multiple-triggers",
+  "clause": "INSERT",
+  "status": "GA",
+  "released": "December 2026",
+  "title": {
+    "eyebrow": "Lakeflow Jobs",
+    "headline": [
+      "Up to five",
+      "triggers on",
+      "one job"
+    ],
+    "sub": "Combine schedules, table updates, and file arrivals. Pause each one on its own.",
+    "seconds": 4
+  },
+  "slides": [
+    {
+      "kind": "code",
+      "side": [
+        "Two ways",
+        "to start"
+      ],
+      "heading": "Table update, plus a daily backup",
+      "lang": "yaml",
+      "seconds": 9,
+      "code": "queue:\n  enabled: true\ntriggers:\n  - table_update:\n      table_names:\n        - main.sales.orders_raw\n  - schedule:\n      quartz_cron_expression: '0 0 6 * * ?'\n      timezone_id: UTC",
+      "highlight": [
+        4,
+        7
+      ],
+      "chips": [
+        "Used to take two jobs",
+        "CLI 1.13.0 or above"
+      ]
+    },
+    {
+      "kind": "visual",
+      "side": [
+        "Pause",
+        "any one"
+      ],
+      "heading": "Every trigger that fires starts a run",
+      "visual": "TriggerFan",
+      "seconds": 9
+    },
+    {
+      "kind": "table",
+      "side": [
+        "Runs",
+        "overlap"
+      ],
+      "heading": "By default, one run at a time",
+      "seconds": 7,
+      "columns": [
+        "when runs overlap",
+        "the next run"
+      ],
+      "rows": [
+        [
+          "queue.enabled: true",
+          "waits up to 48 hours"
+        ],
+        [
+          "queueing off",
+          "skipped by most trigger types"
+        ]
+      ],
+      "highlight": [
+        1
+      ]
+    },
+    {
+      "kind": "points",
+      "side": [
+        "More than",
+        "one run"
+      ],
+      "heading": "The backup runs daily",
+      "seconds": 8,
+      "points": [
+        {
+          "title": "Two or more runs on update days",
+          "text": "Make the job safe to repeat."
+        },
+        {
+          "title": "API edits replace the whole list",
+          "text": "Resend every trigger."
+        }
+      ]
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Replace the second job",
+      "with a second trigger"
+    ],
+    "seconds": 4
+  }
+}

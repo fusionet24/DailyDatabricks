@@ -1,0 +1,117 @@
+{
+  "slug": "abac-views",
+  "clause": "UPDATE",
+  "status": "GA",
+  "released": "December 2026",
+  "title": {
+    "eyebrow": "Unity Catalog",
+    "headline": [
+      "Mask columns",
+      "a view computes"
+    ],
+    "sub": "ABAC row filters and column masks can target views, on Databricks Runtime 19 or above.",
+    "pill": "ON TABLE main.demo.contacts -- a view"
+  },
+  "slides": [
+    {
+      "kind": "points",
+      "side": [
+        "Not",
+        "covered"
+      ],
+      "heading": "Table policies miss computed columns",
+      "points": [
+        {
+          "title": "Column from the base table",
+          "text": "A policy on the base table already applies through the view.",
+          "tag": "covered"
+        },
+        {
+          "title": "Column the view computes",
+          "text": "The base table has no such column to tag or match.",
+          "tag": "missed"
+        },
+        {
+          "title": "Policy on the view",
+          "text": "It matches tags on the view's own columns. GA since December 8, 2026.",
+          "tag": "new"
+        }
+      ],
+      "note": "On by default in most workspaces. In the others, a workspace admin turns on ABAC on Views from the Previews page."
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Tag it"
+      ],
+      "heading": "Put a governed tag on the view's column",
+      "lang": "sql",
+      "code": "CREATE VIEW main.demo.contacts AS\nSELECT customer_id,\n  concat(first_name, '.', last_name, '@example.com') AS email\nFROM VALUES (1, 'Ada', 'Lovelace')\n  AS t(customer_id, first_name, last_name);\n\nCREATE GOVERNED TAG pii_demo VALUES ('email');\nSET TAG ON COLUMN main.demo.contacts.email\n  `pii_demo` = `email`;  -- can take a few minutes",
+      "highlight": [
+        8,
+        9
+      ],
+      "chips": [
+        "Needs account-level CREATE",
+        "Needs ASSIGN on the tag"
+      ]
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Mask it"
+      ],
+      "heading": "Attach the policy with ON TABLE",
+      "lang": "sql",
+      "code": "CREATE FUNCTION main.demo.mask_email(email STRING)\n  RETURNS STRING\n  RETURN regexp_replace(email, '^[^@]+', '***');\n\nCREATE POLICY mask_contact_email\nON TABLE main.demo.contacts\nCOLUMN MASK main.demo.mask_email\nTO `account users` EXCEPT `data-stewards` FOR TABLES\nMATCH COLUMNS has_tag_value('pii_demo', 'email') AS email\nON COLUMN email;",
+      "highlight": [
+        6
+      ],
+      "chips": [
+        "DBR 19 or above",
+        "No ON VIEW clause"
+      ]
+    },
+    {
+      "kind": "table",
+      "side": [
+        "Keep it"
+      ],
+      "heading": "CREATE OR REPLACE VIEW can drop the mask",
+      "columns": [
+        "where you replace it",
+        "tags, since December 2, 2026"
+      ],
+      "rows": [
+        [
+          "SQL warehouse",
+          "kept by default"
+        ],
+        [
+          "DBR 19 and above",
+          "kept by default"
+        ],
+        [
+          "DBR 18 LTS",
+          "dropped without COPY *"
+        ],
+        [
+          "Anywhere, preview off",
+          "cleared, policies too"
+        ]
+      ],
+      "highlight": [
+        2,
+        3
+      ],
+      "note": "Preview: \"CREATE OR REPLACE VIEW preserves grants, tags and comments\". List tags in information_schema.column_tags."
+    }
+  ],
+  "cta": {
+    "headline": [
+      "After each deployment,",
+      "check policy and tags"
+    ],
+    "code": "SHOW POLICIES ON TABLE main.demo.contacts;"
+  }
+}

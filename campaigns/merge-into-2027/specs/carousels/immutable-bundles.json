@@ -1,0 +1,125 @@
+{
+  "slug": "immutable-bundles",
+  "clause": "UPDATE",
+  "status": "Public Preview",
+  "released": "December 2026",
+  "title": {
+    "eyebrow": "Bundle deployments",
+    "headline": [
+      "Deploy while",
+      "your jobs run"
+    ],
+    "sub": "Bundle files can go to a read-only snapshot, so runs in progress keep the files they started with.",
+    "pill": "sync_mode: immutable"
+  },
+  "slides": [
+    {
+      "kind": "points",
+      "side": [
+        "Mid-run",
+        "deploys"
+      ],
+      "heading": "A deployment can change a live run",
+      "points": [
+        {
+          "title": "You deploy during a job run",
+          "text": "The upload goes over the files of the previous deployment.",
+          "tag": "default"
+        },
+        {
+          "title": "Some tasks haven't started yet",
+          "text": "They can pick up the new code in the middle of the run.",
+          "tag": "default"
+        },
+        {
+          "title": "sync_mode: immutable uses a snapshot",
+          "text": "The files go to a new folder. The run keeps the files it started with.",
+          "tag": "preview"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Add",
+        "one key"
+      ],
+      "heading": "Turn it on for the prod target",
+      "lang": "yaml",
+      "code": "# databricks.yml\nbundle:\n  name: orders\n  databricks_cli_version: '>= 1.23.0'\n\ntargets:\n  prod:\n    workspace:\n      host: https://<production-workspace-url>\n      sync_mode: immutable",
+      "highlight": [
+        10
+      ],
+      "chips": [
+        "CLI 1.23.0 or above",
+        "Replaces immutable_folder"
+      ]
+    },
+    {
+      "kind": "table",
+      "side": [
+        "Check",
+        "the fit"
+      ],
+      "heading": "The size limit is low",
+      "columns": [
+        "before you switch",
+        "limit or requirement"
+      ],
+      "rows": [
+        [
+          "Size of one deployment",
+          "10 MB"
+        ],
+        [
+          "Files in one deployment",
+          "1,000"
+        ],
+        [
+          "Deployment engine",
+          "direct, not Terraform"
+        ],
+        [
+          "engine: terraform",
+          "an error, remove it"
+        ],
+        [
+          "Workspace files",
+          "required"
+        ]
+      ],
+      "highlight": [
+        0,
+        1
+      ],
+      "note": "Wheels count too. Use sync.exclude to keep out files that the job doesn't need."
+    },
+    {
+      "kind": "compare",
+      "side": [
+        "Use force",
+        "with care"
+      ],
+      "heading": "An edited snapshot blocks the deploy",
+      "lang": "bash",
+      "left": {
+        "label": "Normal",
+        "code": "databricks bundle deploy -t prod",
+        "caption": "Fails if a snapshot was modified outside the bundle"
+      },
+      "right": {
+        "label": "Force",
+        "code": "databricks bundle deploy -t prod --force",
+        "caption": "Deploys. In production mode, skips the branch check"
+      },
+      "note": "Workspace admins can still edit a snapshot. It is read-only for everyone else."
+    }
+  ],
+  "cta": {
+    "headline": [
+      "On your prod target,",
+      "set sync_mode"
+    ],
+    "code": "databricks bundle deploy -t prod"
+  }
+}

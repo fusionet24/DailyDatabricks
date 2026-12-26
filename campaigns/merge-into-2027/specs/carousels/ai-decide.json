@@ -1,0 +1,120 @@
+{
+  "slug": "ai-decide",
+  "clause": "UPDATE",
+  "status": "GA",
+  "released": "November 2026",
+  "title": {
+    "eyebrow": "AI Functions",
+    "headline": [
+      "Route tickets",
+      "on confidence"
+    ],
+    "sub": "ai_decide answers several questions about one input in one SQL call and returns the probabilities.",
+    "pill": "ai_decide(state, questions, options)"
+  },
+  "slides": [
+    {
+      "kind": "points",
+      "side": [
+        "Typed",
+        "answers"
+      ],
+      "heading": "Every answer comes with its probability",
+      "points": [
+        {
+          "title": "noul: true or false",
+          "text": "That is the real spelling. You get a probability from 0 to 1."
+        },
+        {
+          "title": "choice: 1 to 255 labels",
+          "text": "You get the most likely label, plus a probability for every label."
+        },
+        {
+          "title": "score: 2 to 10 ordered steps",
+          "text": "You get a weighted average that starts at 0. With three steps, the maximum is 2."
+        }
+      ],
+      "note": "A label from generated text doesn't tell you how close the call was."
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Ask",
+        "once"
+      ],
+      "heading": "Store the answers. Each call is billed",
+      "lang": "sql",
+      "code": "CREATE TABLE ticket_decisions AS SELECT ticket_id, ai_decide(\n  options => map('version', '2.0'),\n  state => to_variant_object(\n    array(named_struct('type', 'text', 'text', body))),\n  questions => parse_json('{\n    \"team\": {\"type\": \"choice\",\n      \"instructions\": \"Which team should handle this ticket?\",\n      \"criteria\": {\"billing\": \"Payment or invoice issues\",\n        \"how_to\": \"Questions about how to use the product\"}},\n    \"escalate\": {\"type\": \"noul\",\n      \"instructions\": \"Does this need immediate escalation?\"}\n  }')) AS decision FROM tickets;",
+      "highlight": [
+        2,
+        6,
+        10
+      ]
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Route",
+        "in SQL"
+      ],
+      "heading": "Send unclear tickets to a person",
+      "lang": "sql",
+      "code": "SELECT ticket_id, CASE\n  WHEN decision:error_message::STRING IS NOT NULL THEN 'retry'\n  WHEN decision:response.answers.escalate.probability::DOUBLE\n    >= 0.8 THEN 'on_call'\n  WHEN decision:response.answers.team.confidence::DOUBLE < 0.7\n    THEN 'human_review'\n  ELSE decision:response.answers.team.choice::STRING\nEND AS route\nFROM ticket_decisions;",
+      "highlight": [
+        5,
+        6
+      ],
+      "note": "0.8 and 0.7 are placeholders. Set yours on labeled tickets, and recheck them because Databricks can swap the model."
+    },
+    {
+      "kind": "table",
+      "side": [
+        "Beta",
+        "calls"
+      ],
+      "heading": "Version 1.0 ends February 1, 2027",
+      "columns": [
+        "part",
+        "until then",
+        "from then"
+      ],
+      "rows": [
+        [
+          "state",
+          "string, object, or array",
+          "array of typed parts"
+        ],
+        [
+          "instructions",
+          "accepts objects, arrays",
+          "nonblank string"
+        ],
+        [
+          "options",
+          "version 1.0 works",
+          "set version 2.0"
+        ],
+        [
+          "runtime",
+          "15.4 LTS or above",
+          "17.3 LTS or above"
+        ],
+        [
+          "warehouse",
+          "any but Classic",
+          "any but Classic"
+        ]
+      ],
+      "highlight": [
+        2
+      ]
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Find every call that",
+      "lacks version 2.0"
+    ],
+    "code": "map('version', '2.0')"
+  }
+}

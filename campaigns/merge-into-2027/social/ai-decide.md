@@ -8,7 +8,7 @@ Your LLM classifier returns a label. It doesn't tell you when that label was clo
 
 ai_decide is now generally available in Databricks SQL. You pass one input and several questions, and each answer comes back typed:
 
-- noul: a probability from 0 to 1
+- noul (the real spelling): a probability from 0 to 1
 - choice: one of up to 255 labels, with a probability for each
 - score: a position on a scale of 2 to 10 steps that you describe
 

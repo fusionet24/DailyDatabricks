@@ -1,0 +1,118 @@
+{
+  "slug": "leaked-tokens",
+  "clause": "INSERT",
+  "status": "GA",
+  "released": "December 2026",
+  "title": {
+    "eyebrow": "Identity",
+    "headline": [
+      "Databricks",
+      "revokes",
+      "leaked tokens"
+    ],
+    "sub": "Unless it sees suspicious activity too, the token works until the date in the notice."
+  },
+  "slides": [
+    {
+      "kind": "points",
+      "side": [
+        "Who",
+        "revokes"
+      ],
+      "heading": "Databricks now does the revoking",
+      "points": [
+        {
+          "title": "A token in a public repository",
+          "text": "Worked for anyone who found it, until it expired or someone revoked it.",
+          "tag": "before"
+        },
+        {
+          "title": "Since December 19, 2026",
+          "text": "It revokes PATs and service principal OAuth secrets that it learns were leaked publicly, and notifies you.",
+          "tag": "now"
+        },
+        {
+          "title": "Where it learns about leaks",
+          "text": "The GitHub secret scanning partner program and threat intelligence sources."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "side": [
+        "Three",
+        "cases"
+      ],
+      "heading": "What happens, and how fast",
+      "columns": [
+        "Databricks detects",
+        "Your credential"
+      ],
+      "rows": [
+        [
+          "Leak and suspicious activity",
+          "Revoked immediately"
+        ],
+        [
+          "Leak only",
+          "Revoked on the notice's date"
+        ],
+        [
+          "Suspicious activity only",
+          "Loses its high-risk scopes"
+        ]
+      ],
+      "highlight": [
+        1
+      ],
+      "note": "Both protections are on by default. You don't configure anything."
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Trace",
+        "each PAT"
+      ],
+      "heading": "Find addresses the owner doesn't know",
+      "lang": "sql",
+      "code": "SELECT user_identity.email AS owner,\n  request_params['tokenId'] AS token_id,\n  source_ip_address, min(event_time) AS first_seen\nFROM system.access.audit\nWHERE service_name = 'accounts'\n  AND action_name = 'tokenLogin'\n  AND event_date >= current_date() - INTERVAL 30 DAYS\nGROUP BY ALL\nORDER BY first_seen DESC;",
+      "highlight": [
+        3,
+        6
+      ],
+      "chips": [
+        "Table in Public Preview",
+        "Open to account admins",
+        "Run it in every region"
+      ]
+    },
+    {
+      "kind": "points",
+      "side": [
+        "Don't",
+        "wait"
+      ],
+      "heading": "The notice is your cue to rotate",
+      "points": [
+        {
+          "title": "Replace the token before the date",
+          "text": "Create a new one, update every dependency, then revoke the old one yourself."
+        },
+        {
+          "title": "A job can fail without a leak",
+          "text": "Unusual activity alone can remove high-risk scopes. Check for a notice before you debug."
+        },
+        {
+          "title": "No notice doesn't mean no leak",
+          "text": "Detection can't find them all. If you suspect a leak, rotate right away."
+        }
+      ]
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Rotate at the notice,",
+      "not at the deadline"
+    ]
+  }
+}

@@ -1,0 +1,114 @@
+{
+  "slug": "jobs-auto-access-mode",
+  "clause": "UPDATE",
+  "status": "GA",
+  "released": "November 2026",
+  "title": {
+    "eyebrow": "Lakeflow Jobs",
+    "headline": [
+      "Jobs compute",
+      "now defaults",
+      "to Auto"
+    ],
+    "sub": "For compute you create in the UI, Auto usually means Standard, which can't run R or RDD code."
+  },
+  "slides": [
+    {
+      "kind": "table",
+      "side": [
+        "What Auto",
+        "means"
+      ],
+      "heading": "The default is no longer Dedicated",
+      "columns": [
+        "new jobs compute in the UI",
+        "Auto means"
+      ],
+      "rows": [
+        [
+          "Machine learning runtime",
+          "not Standard"
+        ],
+        [
+          "GPU instance type",
+          "not Standard"
+        ],
+        [
+          "Runtime lower than 14.3",
+          "not Standard"
+        ],
+        [
+          "Anything else",
+          "Standard"
+        ]
+      ],
+      "highlight": [
+        3
+      ],
+      "note": "Existing jobs keep their setting. A cluster policy that enforces another access mode still wins."
+    },
+    {
+      "kind": "compare",
+      "side": [
+        "Pick",
+        "the mode"
+      ],
+      "heading": "Auto doesn't look at your code",
+      "lang": "yaml",
+      "left": {
+        "label": "Standard",
+        "code": "data_security_mode: DATA_SECURITY_MODE_STANDARD",
+        "caption": "No R, RDD APIs, Hive UDFs, or spark-submit tasks"
+      },
+      "right": {
+        "label": "Dedicated",
+        "code": "data_security_mode: DATA_SECURITY_MODE_DEDICATED",
+        "caption": "Set this for the workloads above"
+      },
+      "note": "The new default applies to the UI. In bundles and API calls, set data_security_mode explicitly."
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Count",
+        "them"
+      ],
+      "heading": "See which mode your job clusters use",
+      "lang": "sql",
+      "code": "-- Covers your region. Account admins only, by default.\nSELECT\n  data_security_mode,\n  count(DISTINCT cluster_id) AS job_clusters\nFROM system.compute.clusters\nWHERE cluster_source = 'JOB'\n  AND change_date >= DATE '2026-11-09'\nGROUP BY ALL\nORDER BY job_clusters DESC;",
+      "highlight": [
+        3
+      ],
+      "chips": [
+        "USER_ISOLATION = Standard",
+        "SINGLE_USER = Dedicated"
+      ]
+    },
+    {
+      "kind": "points",
+      "side": [
+        "Silent",
+        "failure"
+      ],
+      "heading": "Threads in foreachBatch can corrupt data",
+      "points": [
+        {
+          "title": "ThreadPoolExecutor in Python foreachBatch",
+          "text": "Standard doesn't support it. The docs warn that it might raise no error and still corrupt data.",
+          "tag": "no error"
+        },
+        {
+          "title": "Before you recreate a streaming job",
+          "text": "Look for multi-threaded code in foreachBatch. Auto considers only the runtime and the instance type."
+        }
+      ]
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Set new R and RDD",
+      "jobs to Dedicated"
+    ],
+    "code": "data_security_mode: DATA_SECURITY_MODE_DEDICATED"
+  }
+}

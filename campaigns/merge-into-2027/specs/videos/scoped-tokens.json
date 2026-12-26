@@ -1,0 +1,100 @@
+{
+  "slug": "scoped-tokens",
+  "clause": "DELETE",
+  "status": "Deprecated",
+  "released": "December 2026",
+  "title": {
+    "eyebrow": "Identity",
+    "headline": [
+      "Give each token",
+      "only its scopes"
+    ],
+    "sub": "The UI no longer offers all-apis, but the APIs still accept it and existing tokens keep working.",
+    "pill": "\"scopes\": [\"sql:restricted-query\"]",
+    "seconds": 4
+  },
+  "slides": [
+    {
+      "kind": "visual",
+      "side": [
+        "Fewer",
+        "doors"
+      ],
+      "heading": "From every API to two",
+      "visual": "TokenScopes",
+      "seconds": 8.5
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Name",
+        "them"
+      ],
+      "heading": "Create a token that can only read",
+      "lang": "bash",
+      "code": "# $DATABRICKS_TOKEN needs the authentication scope\ncurl -X POST \"$DATABRICKS_HOST/api/2.0/token/create\" \\\n  -H \"Authorization: Bearer $DATABRICKS_TOKEN\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\n    \"comment\": \"Sales dashboard, read only\",\n    \"lifetime_seconds\": 7776000,\n    \"scopes\": [\"clusters:read\", \"sql:restricted-query\"]\n  }'",
+      "highlight": [
+        8
+      ],
+      "note": "sql:restricted-query also blocks Unity Catalog functions, CALL, and ai_query.",
+      "seconds": 9
+    },
+    {
+      "kind": "table",
+      "side": [
+        "Pick",
+        "a path"
+      ],
+      "heading": "Match the token to the workload",
+      "columns": [
+        "You have",
+        "Use"
+      ],
+      "rows": [
+        [
+          "Undocumented daily PAT",
+          "Auto-scoping, lifetime > 30 days"
+        ],
+        [
+          "Monthly or quarterly job",
+          "Explicit scopes"
+        ],
+        [
+          "Unattended automation",
+          "Scoped OAuth secret"
+        ]
+      ],
+      "highlight": [
+        1
+      ],
+      "seconds": 7
+    },
+    {
+      "kind": "points",
+      "side": [
+        "Who gets",
+        "cut off"
+      ],
+      "heading": "Auto-scoping can break a rare job",
+      "points": [
+        {
+          "title": "It narrows existing PATs too",
+          "text": "If their lifetime is over 30 days."
+        },
+        {
+          "title": "It watches for 30 days, soon 14",
+          "text": "Gradually, from January 15, 2027."
+        }
+      ],
+      "seconds": 8
+    }
+  ],
+  "cta": {
+    "headline": [
+      "List every token,",
+      "then drop all-apis"
+    ],
+    "code": "databricks token-management list  # workspace admins",
+    "seconds": 4
+  }
+}

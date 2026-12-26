@@ -1,0 +1,133 @@
+{
+  "slug": "warehouse-timeouts",
+  "clause": "UPDATE",
+  "status": "GA",
+  "released": "November 2026",
+  "title": {
+    "eyebrow": "SQL warehouses",
+    "headline": [
+      "A timeout",
+      "for each",
+      "warehouse"
+    ],
+    "sub": "Stop dashboards after 15 minutes and nightly loads after 4 hours, and leave the workspace value alone.",
+    "pill": "{\"statement_timeout\": 900}"
+  },
+  "slides": [
+    {
+      "kind": "points",
+      "side": [
+        "One",
+        "limit"
+      ],
+      "heading": "One number had to fit every warehouse",
+      "points": [
+        {
+          "title": "System default",
+          "text": "A statement can run for 172800 seconds.",
+          "tag": "2 days"
+        },
+        {
+          "title": "Workspace value",
+          "text": "A workspace admin can lower it, but for every warehouse at once.",
+          "tag": "shared"
+        },
+        {
+          "title": "The conflict",
+          "text": "A limit that suits dashboards cancels the nightly load."
+        }
+      ]
+    },
+    {
+      "kind": "compare",
+      "side": [
+        "Two",
+        "limits"
+      ],
+      "heading": "Now each warehouse gets its own",
+      "lang": "bash",
+      "left": {
+        "label": "Dashboards",
+        "code": "databricks api post \\\n  \"/api/2.0/sql/warehouses/$DASHBOARD_WAREHOUSE_ID/edit\" \\\n  --json '{\"statement_timeout\": 900}'",
+        "caption": "900 seconds is 15 minutes"
+      },
+      "right": {
+        "label": "Nightly loads",
+        "code": "databricks api post \\\n  \"/api/2.0/sql/warehouses/$ETL_WAREHOUSE_ID/edit\" \\\n  --json '{\"statement_timeout\": 14400}'",
+        "caption": "14400 seconds is 4 hours"
+      },
+      "note": "You need CAN MANAGE on the warehouse, or you must own it."
+    },
+    {
+      "kind": "table",
+      "side": [
+        "Which",
+        "one wins"
+      ],
+      "heading": "A session still beats the warehouse",
+      "columns": [
+        "order",
+        "level",
+        "set with"
+      ],
+      "rows": [
+        [
+          "1",
+          "Session",
+          "SET STATEMENT_TIMEOUT"
+        ],
+        [
+          "2",
+          "Warehouse",
+          "API, SDKs, Terraform, bundles"
+        ],
+        [
+          "3",
+          "Workspace",
+          "workspace admin settings"
+        ],
+        [
+          "4",
+          "System default",
+          "172800 seconds"
+        ]
+      ],
+      "highlight": [
+        1
+      ]
+    },
+    {
+      "kind": "points",
+      "side": [
+        "Plan",
+        "for it"
+      ],
+      "heading": "Change it in a quiet period",
+      "points": [
+        {
+          "title": "A running warehouse restarts",
+          "text": "That happens every time you change the value."
+        },
+        {
+          "title": "Anyone can override it in a session",
+          "text": "SET STATEMENT_TIMEOUT = 86400 gives that session a day."
+        },
+        {
+          "title": "0 removes the warehouse setting",
+          "text": "The workspace value applies again, or two days if there is none."
+        },
+        {
+          "title": "The setting isn't in the UI",
+          "text": "Use Terraform or a bundle. Bundles need Databricks CLI 1.21.0 or above."
+        }
+      ]
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Check the limit on",
+      "each warehouse"
+    ],
+    "code": "SET STATEMENT_TIMEOUT;"
+  }
+}

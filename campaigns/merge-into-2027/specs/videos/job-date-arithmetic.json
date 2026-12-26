@@ -1,0 +1,109 @@
+{
+  "slug": "job-date-arithmetic",
+  "clause": "INSERT",
+  "status": "Beta",
+  "released": "November 2026",
+  "title": {
+    "eyebrow": "Lakeflow Jobs",
+    "headline": [
+      "Yesterday,",
+      "as a job",
+      "parameter"
+    ],
+    "sub": "Dynamic value references can shift a date. Beta, turned on by a workspace admin.",
+    "pill": "{{(job.trigger.time - 1.day).iso_date}}",
+    "seconds": 4
+  },
+  "slides": [
+    {
+      "kind": "points",
+      "side": [
+        "Daily",
+        "load"
+      ],
+      "heading": "Date math lived in code",
+      "seconds": 6.5,
+      "points": [
+        {
+          "title": "Jobs passed the run date",
+          "text": "You could only format it.",
+          "tag": "today"
+        },
+        {
+          "title": "Tasks needed the day before",
+          "text": "They subtracted in code.",
+          "tag": "yesterday"
+        }
+      ]
+    },
+    {
+      "kind": "visual",
+      "side": [
+        "Shift",
+        "the date"
+      ],
+      "heading": "Subtract before you format",
+      "visual": "DateShift",
+      "seconds": 8.5
+    },
+    {
+      "kind": "compare",
+      "side": [
+        "Set it,",
+        "read it"
+      ],
+      "heading": "One parameter, no date code",
+      "lang": "yaml",
+      "seconds": 8,
+      "left": {
+        "label": "Job",
+        "caption": "In the job definition",
+        "code": "parameters:\n  - name: process_date\n    default: '{{(job.trigger.time - 1.day).iso_date}}'"
+      },
+      "right": {
+        "label": "Notebook",
+        "caption": "The previous day. After a typo, the raw braces.",
+        "code": "process_date = dbutils.widgets.get(\"process_date\")"
+      }
+    },
+    {
+      "kind": "table",
+      "side": [
+        "UTC",
+        "only"
+      ],
+      "heading": "UTC can move the day",
+      "seconds": 7,
+      "columns": [
+        "06:00 in Singapore",
+        "January 5"
+      ],
+      "rows": [
+        [
+          "in UTC",
+          "January 4, 22:00"
+        ],
+        [
+          "- 1.day",
+          "January 3, wrong"
+        ],
+        [
+          "- 16.hours (UTC+8 only)",
+          "January 4, right"
+        ]
+      ],
+      "highlight": [
+        1
+      ],
+      "note": "With daylight saving time, use code."
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Have an admin enable",
+      "the preview first"
+    ],
+    "code": "Previews > Math in Parameters",
+    "seconds": 4
+  }
+}

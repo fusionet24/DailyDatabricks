@@ -1,0 +1,103 @@
+{
+  "slug": "bin-by",
+  "clause": "INSERT",
+  "status": "GA",
+  "released": "December 2026",
+  "title": {
+    "eyebrow": "Databricks SQL",
+    "headline": [
+      "One reading,",
+      "three bins"
+    ],
+    "sub": "BIN BY shares a value across every time bin that its range overlaps.",
+    "pill": "BIN WIDTH INTERVAL '30' MINUTE",
+    "seconds": 4
+  },
+  "slides": [
+    {
+      "kind": "points",
+      "side": [
+        "One bin",
+        "gets all"
+      ],
+      "heading": "12 kWh, metered 09:15 to 10:15",
+      "points": [
+        {
+          "title": "09:00 to 09:30",
+          "text": "time_bucket puts the whole reading here.",
+          "tag": "12 kWh"
+        },
+        {
+          "title": "09:30 to 10:00",
+          "tag": "nothing"
+        },
+        {
+          "title": "10:00 to 10:30",
+          "tag": "nothing"
+        }
+      ],
+      "seconds": 7
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Name",
+        "the range"
+      ],
+      "heading": "A start, an end, and a bin width",
+      "lang": "sql",
+      "code": "SELECT bin_start, sum(kwh) AS kwh\nFROM readings\n  BIN BY (\n    RANGE start_at TO end_at\n    BIN WIDTH INTERVAL '30' MINUTE\n    DISTRIBUTE UNIFORM (kwh)\n  )\nGROUP BY bin_start\nORDER BY bin_start;",
+      "highlight": [
+        4,
+        5,
+        6
+      ],
+      "chips": [
+        "SQL warehouse",
+        "Or Databricks Runtime 19+"
+      ],
+      "seconds": 8.5
+    },
+    {
+      "kind": "visual",
+      "side": [
+        "Split",
+        "and sum"
+      ],
+      "heading": "Each bin gets its share",
+      "visual": "BinSplit",
+      "seconds": 8.5
+    },
+    {
+      "kind": "points",
+      "side": [
+        "If you",
+        "forget"
+      ],
+      "heading": "Prepare the columns first",
+      "points": [
+        {
+          "title": "Cast amounts to DOUBLE in a subquery",
+          "tag": "error"
+        },
+        {
+          "title": "Distribute every column you sum",
+          "tag": "inflated"
+        },
+        {
+          "title": "Convert running totals with counter_diff",
+          "tag": "nonsense"
+        }
+      ],
+      "seconds": 7
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Replace your overlap",
+      "join with BIN BY"
+    ],
+    "code": "DISTRIBUTE UNIFORM (kwh)",
+    "seconds": 4
+  }
+}

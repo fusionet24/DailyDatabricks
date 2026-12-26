@@ -1,0 +1,136 @@
+{
+  "slug": "table-metrics-history",
+  "clause": "INSERT",
+  "status": "GA",
+  "released": "November 2026",
+  "title": {
+    "eyebrow": "System tables",
+    "headline": [
+      "Find the",
+      "tables that",
+      "grew most"
+    ],
+    "sub": "Every Unity Catalog managed table gets one row a day with its active size, kept for 13 months.",
+    "pill": "system.storage.table_metrics_history"
+  },
+  "slides": [
+    {
+      "kind": "compare",
+      "side": [
+        "One job",
+        "less"
+      ],
+      "heading": "Stop collecting table sizes yourself",
+      "lang": "sql",
+      "left": {
+        "label": "Before",
+        "code": "ANALYZE TABLE main.sales.orders\n  COMPUTE STORAGE METRICS;",
+        "caption": "For each table, on a schedule, results stored by you"
+      },
+      "right": {
+        "label": "Now",
+        "code": "SELECT snapshot_date, active_bytes, active_files\nFROM system.storage.table_metrics_history\nWHERE catalog_name = 'main' AND schema_name = 'sales'\n  AND table_name = 'orders';",
+        "caption": "A row a day. Databricks covers the collection cost."
+      }
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Top 20",
+        "growers"
+      ],
+      "heading": "Rank tables by growth over 30 days",
+      "lang": "sql",
+      "code": "SELECT\n  max_by(concat_ws('.', catalog_name, schema_name,\n    table_name), snapshot_date) AS full_name,\n  max_by(active_bytes, snapshot_date)\n    - min_by(active_bytes, snapshot_date) AS growth_bytes\nFROM system.storage.table_metrics_history\nWHERE snapshot_date >= date_sub(current_date(), 30)\n  AND active_bytes IS NOT NULL\nGROUP BY table_id\nORDER BY growth_bytes DESC LIMIT 20;",
+      "highlight": [
+        4,
+        5
+      ],
+      "chips": [
+        "Renames keep their history",
+        "Data is regional"
+      ]
+    },
+    {
+      "kind": "points",
+      "side": [
+        "Who sees",
+        "what"
+      ],
+      "heading": "The table you query depends on your role",
+      "points": [
+        {
+          "title": "Account admins",
+          "text": "Query system.storage.table_metrics_history.",
+          "tag": "default"
+        },
+        {
+          "title": "Everyone else",
+          "text": "Query system.storage_by_principal.table_metrics_history. It returns only tables you have SELECT on.",
+          "tag": "DBR 19+"
+        },
+        {
+          "title": "Tables that never appear",
+          "text": "Foreign tables and Hive metastore tables are not included."
+        },
+        {
+          "title": "Tables without a size",
+          "text": "Collection needs serverless. A workspace or region without it gets no sizes."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "side": [
+        "Still",
+        "NULL"
+      ],
+      "heading": "GA covers active size only",
+      "columns": [
+        "column",
+        "in GA",
+        "other source"
+      ],
+      "rows": [
+        [
+          "active_bytes",
+          "daily value",
+          "not needed"
+        ],
+        [
+          "active_files",
+          "daily value",
+          "not needed"
+        ],
+        [
+          "total_bytes",
+          "NULL",
+          "ANALYZE TABLE, DBR 18.0+"
+        ],
+        [
+          "vacuumable_bytes",
+          "NULL",
+          "ANALYZE TABLE, DBR 18.0+"
+        ],
+        [
+          "time_travel_bytes",
+          "NULL",
+          "ANALYZE TABLE, DBR 18.0+"
+        ]
+      ],
+      "highlight": [
+        2,
+        3,
+        4
+      ],
+      "note": "The NULL columns fill only if your account is in a separate Private Preview."
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Run the growth query",
+      "in each region"
+    ],
+    "code": "FROM system.storage.table_metrics_history"
+  }
+}

@@ -1,0 +1,107 @@
+{
+  "slug": "repair-running-jobs",
+  "clause": "UPDATE",
+  "status": "GA",
+  "released": "December 2026",
+  "title": {
+    "eyebrow": "Lakeflow Jobs",
+    "headline": [
+      "Repair a task",
+      "in a live run"
+    ],
+    "sub": "Fix a failed task and start it again while the other tasks in the run continue.",
+    "pill": "\"rerun_tasks\": [\"orders_ingest\"]",
+    "seconds": 4
+  },
+  "slides": [
+    {
+      "kind": "visual",
+      "side": [
+        "No more",
+        "waiting"
+      ],
+      "heading": "Fix one branch while the other runs",
+      "visual": "RepairTimeline",
+      "seconds": 9
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Send the",
+        "repair"
+      ],
+      "heading": "Repair the task and its dependents",
+      "lang": "bash",
+      "seconds": 8,
+      "code": "databricks api post /api/2.2/jobs/runs/repair --json '{\n  \"run_id\": 455644833,\n  \"rerun_tasks\": [\"orders_ingest\"],\n  \"rerun_dependent_tasks\": true\n}'",
+      "highlight": [
+        3,
+        4
+      ],
+      "chips": [
+        "In the UI: Repair run",
+        "Uses the current settings"
+      ]
+    },
+    {
+      "kind": "table",
+      "side": [
+        "Finished",
+        "only"
+      ],
+      "heading": "What you can repair mid-run",
+      "seconds": 7,
+      "columns": [
+        "task state",
+        "repair"
+      ],
+      "rows": [
+        [
+          "Failed",
+          "yes"
+        ],
+        [
+          "Canceled or skipped",
+          "yes"
+        ],
+        [
+          "Succeeded",
+          "yes"
+        ],
+        [
+          "Not finished, even a dependent",
+          "rejects the whole request"
+        ]
+      ],
+      "highlight": [
+        3
+      ]
+    },
+    {
+      "kind": "points",
+      "side": [
+        "Safe",
+        "repairs"
+      ],
+      "heading": "Repairs start over",
+      "seconds": 7,
+      "points": [
+        {
+          "title": "Append can write rows twice",
+          "text": "Partial output stays. Use merge or overwrite."
+        },
+        {
+          "title": "The task graph can't change",
+          "text": "Fix code and settings only."
+        }
+      ]
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Swap append for merge",
+      "before you repair"
+    ],
+    "seconds": 4
+  }
+}
