@@ -1,6 +1,6 @@
 # Checks before you publish
 
-The posts were checked against the Databricks docs in December 2026. No code was run in a workspace. The following 50 points are what the docs couldn't settle.
+The posts were checked against the Databricks docs in December 2026. No code was run in a workspace. The following 49 points are what the docs couldn't settle.
 
 ## Scheduled posts
 
@@ -91,7 +91,6 @@ The posts were checked against the Databricks docs in December 2026. No code was
 ### Sun 24 Jan: Commit Iceberg and Delta tables in one transaction
 
 -   [ ] Run the CREATE TABLE ... USING ICEBERG statement with 'delta.feature.catalogManaged' = 'supported', because no docs example combines the two and the table properties page says that Iceberg tables use the iceberg. prefix.
--   [ ] The live tip site/tips/Unity Catalog/Transactions.qmd, which this post links to, still says that Iceberg transactions are in Private Preview and needs an update before this post goes live.
 
 ### Mon 25 Jan: Preview a liquid clustering conversion before you run it
 
