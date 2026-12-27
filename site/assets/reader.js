@@ -2,7 +2,7 @@
 (() => {
   const $=s=>document.querySelector(s);
   const root=$('meta[name="quarto:offset"]')?.content||'./';
-  const all=window.DD_LIBRARY, stories=window.DD_STORIES;
+  const all=window.DD_LIBRARY, stories=window.DD_STORIES, highlights=stories.slice(0,3);
   const storyFor=item=>stories.find(s=>s.id===item.id);
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const articleFor=s=>all.find(x=>x.id===s.id);
@@ -126,6 +126,25 @@
     const head=$('#title-block-header');
     if(item && head){
       const story=storyFor(item);
+      const updates={
+        filestore:'This older article uses DBFS root. The new guide shows how to write a small Excel export to a Unity Catalog volume instead.',
+        identity:'The original workaround below is unofficial. For Azure storage, the new guide uses an Access Connector and a Unity Catalog storage credential.',
+        traces:'Inspect the spans table before running a query. The new guide uses OpenTelemetry fields with nanosecond timestamps.',
+        mcp:'Check the identity running each tool. The new guide shows how to test the permissions for a particular MCP client.',
+        bindings:'The new guide uses the documented widgets.getAll() interface to read notebook parameters.',
+        context:'The new guide reads one field using safeToJson(). Keep credentials and personal information out of logs.',
+        path:'Notebook context APIs depend on the runtime and access mode. The guide handles a missing path on compatible compute.',
+        undrop:'Recovery depends on the configured retention window. Check the dropped table ID and the current documentation before restoring.'
+      };
+      if(story && updates[story.key]){
+        const aside=document.createElement('aside');
+        aside.className='dd-update';
+        const link=document.createElement('a');
+        link.href=story.source;
+        link.textContent='Technical reference';
+        aside.append(updates[story.key]+' ',link);
+        head.after(aside);
+      }
       // Use the index's shorter display copy without touching executed notebook outputs.
       const title=head.querySelector('h1.title'), desc=head.querySelector('.description');
       if(title && item.title)title.textContent=item.title;
@@ -142,7 +161,7 @@
   const pictures={SQL:'analytics',Spark:'rename','Unity Catalog':'access',Notebooks:'book','Delta Lake':'history',AI:'ai',Operations:'jobs'};
   const custom={TimeBucket:'analytics',Transactions:'history',FineGrainedDMLPrivileges:'access',WorkspaceDefaults:'jobs',TransformVsWithColumns:'window',withColumns:'ai',TracesInUnityCatalog:'jobs',NOOP:'analytics',MetadataDriven:'window',IpythonEvents:'ai',bindings:'jobs',Customcellmagics:'ai',UnitTests:'access'};
   function hero(){
-    const s=stories[featured], a=articleFor(s);
+    const s=highlights[featured], a=articleFor(s);
     const labels={rename:['CustID','customer_id'],window:['SUM','AVG'],history:['orders-42','v18']};
     $('#feature').innerHTML='<div class="dd-intro"><div class="dd-kicker"><i></i>Featured tip <b>/</b> '+esc(s.tag)+'</div>'+
       '<h1>'+esc(s.headline[0])+'<br><em>'+esc(s.headline[1])+'</em></h1>'+
@@ -150,7 +169,7 @@
       '<div class="dd-ctas">'+readLink(a)+showButton(s)+'</div></div>'+
       '<div class="dd-art">'+DD_diagram(s.key)+'<span class="tag-a">'+labels[s.key][0]+'</span><span class="tag-b">'+labels[s.key][1]+'</span></div>'+
       '<div class="dd-switch"><button data-shift="-1" aria-label="Previous featured tip">'+icon('left',16)+'</button><div>'+
-      stories.map((x,i)=>'<button data-index="'+i+'" aria-label="'+esc(x.name)+'" aria-pressed="'+(i===featured)+'"></button>').join('')+
+      highlights.map((x,i)=>'<button data-index="'+i+'" aria-label="'+esc(x.name)+'" aria-pressed="'+(i===featured)+'"></button>').join('')+
       '</div><button data-shift="1" aria-label="Next featured tip">'+icon('right',16)+'</button></div>';
   }
   function rows(){
@@ -171,7 +190,7 @@
     for(const item of items)if(!filters.includes(item.topic))filters.splice(-1,0,item.topic);
     $('#topics').innerHTML=filters.map(t=>'<button data-topic="'+esc(t)+'" aria-pressed="'+(topic===t)+'">'+(t==='Saved'?icon('save',16):'')+esc(t)+'</button>').join('');
     const matches=items.filter(a=>(topic==='All'||(topic==='Saved'?saved.has(a.id):a.topic===topic))&&
-      terms.every(w=>[a.title,a.summary,a.topic,a.language,a.id,...a.tags].join(' ').toLowerCase().includes(w)));
+      terms.every(w=>[a.title,a.summary,a.topic,a.language,a.id,storyFor(a)?.name,storyFor(a)?.summary,...a.tags].join(' ').toLowerCase().includes(w)));
     if(sort.value==='old')matches.reverse();
     if(sort.value==='quick')matches.sort((a,b)=>a.minutes-b.minutes);
     if(sort.value==='az')matches.sort((a,b)=>a.title.localeCompare(b.title));
@@ -204,7 +223,7 @@
     if(!b||b.dataset.save||b.dataset.story)return;
     const data=b.dataset;
     if('shift' in data||'index' in data){
-      featured='index' in data?Number(data.index):(featured+Number(data.shift)+stories.length)%stories.length;
+      featured='index' in data?Number(data.index):(featured+Number(data.shift)+highlights.length)%highlights.length;
       hero();
       $('#feature '+('index' in data?'[data-index="'+data.index+'"]':'[data-shift="'+data.shift+'"]')).focus({preventScroll:true});
       return;

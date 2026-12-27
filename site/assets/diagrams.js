@@ -40,13 +40,22 @@
   }
 
   function diagram(kind, t=1, mini=false) {
+    // Match each topic to a diagram and animate its featured element.
+    const variant=kind;
+    const grouping={
+      bucket:'analytics',atomic:'ledger',grants:'access',timeout:'clock',jobruns:'jobs',catalog:'compare',
+      undrop:'ledger',brickster:'analytics',tests:'checks',bindings:'settings',filestore:'ledger',
+      timing:'clock',explain:'tree',events:'jobs',path:'tree',context:'settings',transform:'compare',
+      columns:'rename',mcp:'ai',traces:'jobs',tellr:'analytics',identity:'access',noop:'checks'
+    };
+    kind=grouping[kind]||kind;
     const p=Math.max(0,Math.min(1,t)), lift=46*p;
     let s='', scene='', grid='';
     for(let i=-14;i<=14;i++){
       grid+=wire([[i*32,-400,0],[i*32,400,0]],'#9099a8',.62)
           +wire([[-400,i*32,0],[400,i*32,0]],'#9099a8',.62);
     }
-    const uid='dd-'+kind+(mini?'-s':'-l');
+    const uid='dd-'+variant+(mini?'-s':'-l');
     if(!mini){
       s+='<defs><radialGradient id="'+uid+'-g"><stop offset=".45" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient><mask id="'+uid+'-m"><rect width="600" height="412" fill="url(#'+uid+'-g)"/></mask></defs>'
         +'<g mask="url(#'+uid+'-m)" opacity=".45">'+grid+'</g>';
@@ -84,6 +93,41 @@
       } else {
         scene+=table(24+lift*1.13,kind==='rename'?lift*.82:0,kind);
       }
+    } else if(kind==='ledger'||kind==='compare'){
+      const flipped=variant==='undrop'?1-p:p;
+      for(let i=0;i<3;i++){
+        const z=4+i*(19+flipped*19);
+        const color=i===(variant==='atomic'?1:2)?'red':'white';
+        scene+=block(-84,-72,z,168,144,11,color,1.75);
+        for(let j=0;j<5;j++) {
+          scene+=plane(-68,-59+j*23,z+11,variant==='catalog'?46:15,10,color==='red'?'#fff':ink);
+          scene+=plane(variant==='catalog'?0:-37,-59+j*23,z+11,variant==='catalog'?57:80+(j%3)*9,10,color==='red'?'#ffd4cc':'#aab1bd');
+        }
+      }
+    } else if(kind==='checks'||kind==='settings'){
+      for(let j=0;j<3;j++){
+        const z=j===1?18*p:2;
+        scene+=block(-85,-69+j*49,z,170,38,14,'white',2);
+        scene+=plane(-72,-52+j*49,z+14,136,5,'#949aa7');
+        const x=kind==='checks'?-72+108*p:-72+[108,48,6][j]*p;
+        scene+=block(x,-63+j*49,z+14,25,25,12,j===1?'ink':'red',1.7);
+      }
+    } else if(kind==='tree'){
+      const steps=[[-74,-63],[-5,-63],[46,-5],[46,51],[-53,51]];
+      for(let i=1;i<steps.length;i++){
+        const [a,b]=steps[i-1],[x,y]=steps[i];
+        scene+=wire([[a+13,b+13,4],[x+13,b+13,4],[x+13,y+13,4]],'#ff6e61',3);
+      }
+      steps.forEach(([x,y],i)=>{scene+=block(x,y,0,29,29,12+37*Math.max(0,Math.min(1,p*5-i)),i===2?'red':'white',2)});
+    } else if(kind==='clock'){
+      scene+=block(-85,-76,3,170,152,12,'white',2);
+      for(let j=0;j<12;j++){
+        const a=j*Math.PI/6;
+        scene+=block(Math.cos(a)*61-5,Math.sin(a)*61-5,15,10,10,5,j%3===0?'red':'shade');
+      }
+      const tick=p*Math.PI*1.45;
+      scene+=wire([[-20,-24,19],[0,0,19],[Math.cos(tick)*48,Math.sin(tick)*48,19]],ink,5);
+      scene+=block(-6,-6,19,12,12,9,'red');
     } else if(kind==='analytics'){
       for(let i=0;i<4;i++)for(let j=0;j<3;j++)
         scene+=block(-85+i*44,-65+j*46,-7,36,36,16+p*([25,75,48,109][i]-11*j),i===3?'red':j===1?'shade':'white',2);
@@ -93,12 +137,12 @@
         scene+=block(-75+i*30,i*54-70,8,48+i*18,32,23+i*15*p,i===2?'red':i===0?'ink':'red',2);
       }
     } else if(kind==='access'){
-      for(let i=0;i<3;i++)scene+=block(-80+i*58,-62,-7,45,124,45+i*17,'white',2);
-      scene+=block(-23,-32,47,46,64,75,'red',2);
-      scene+=block(-10,-18,122,20,36,9,'ink',2);
+      for(let i=0;i<3;i++)scene+=block(-80+i*58,-62,-7,45,124,32+p*(13+i*17),'white',2);
+      scene+=block(-23,-32,47,46,64,35+p*40,'red',2);
+      scene+=block(-10,-18,82+p*40,20,36,9,'ink',2);
     } else if(kind==='ai'){
       for(let i=0;i<3;i++)for(let j=0;j<3;j++)
-        scene+=block(-82+i*57,-82+j*57,-7,50,50,i===1&&j===1?135:(i+j)%2?28:62,i===1&&j===1?'red':(i+j)%2?'shade':'white',2);
+        scene+=block(-82+i*57,-82+j*57,-7,50,50,i===1&&j===1?68+p*67:(i+j)%2?28:62,i===1&&j===1?'red':(i+j)%2?'shade':'white',2);
     } else {
       scene+=block(-89,-75,0,178,150,25,'white',2);
       scene+=block(-76,-67,38,152,134,15,'red',2);

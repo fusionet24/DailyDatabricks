@@ -3,7 +3,7 @@
   const ink='#191B23', red='#df2029', grey='#545f71', paper='#faf9f6';
   const fit = n=>Math.min(1, Math.max(0,n));
   const ease = t=>1-(1-fit(t))**3;
-  const safe = s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+  const safe = s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
   const num = n=>String(n).padStart(2,'0');
   const text = (x,y,str,size,col=ink,bold=false,mono=false,anchor='start',spacing=0)=>
     '<text x="'+x+'" y="'+y+'" font-size="'+size+'" fill="'+col+'" font-weight="'+(bold?700:400)+'" font-family="'+(mono?'DM Mono, monospace':'Inter, sans-serif')+'" text-anchor="'+anchor+'" letter-spacing="'+spacing+'">'+safe(str)+'</text>';
@@ -57,7 +57,7 @@
       }
       row.forEach((v,k)=>{
         const delayed=last&&story.key==='window'&&i&&k>=2?ease((sec-3.4-(k-2)*1.1-.12*i)*2):1;
-        line+=group(0,(1-delayed)*20,text(cols[k],y+60,v,i===0?32:37,i===0?'#fff':active&&last&&k===(n===2?0:n-1)?'#c41d24':ink,false,true),delayed);
+        line+=group(0,(1-delayed)*20,text(cols[k],y+60,v,Math.min(i===0?32:37,Math.floor(((cols[k+1]||928)-cols[k]-15)/(.6*Math.max(1,String(v).length)))),i===0?'#fff':active&&last&&k===(n===2?0:n-1)?'#c41d24':ink,false,true),delayed);
       });
       body+=group((1-p)*45,0,line,p);
     });
