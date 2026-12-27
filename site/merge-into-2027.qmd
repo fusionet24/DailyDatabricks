@@ -1,9 +1,9 @@
 ---
 title: "#MergeInto2027: a Databricks release a day"
 description: "Thirty Databricks releases from the last quarter of 2026, one a day through January 2027. Each one tells you what to insert, update, or delete."
-date: "TBD"
+date: "2027-01-01"
 date-format: "DD/MM/YYYY"
-draft: true
+draft: false
 listing:
   id: merge-into-2027
   contents: tips

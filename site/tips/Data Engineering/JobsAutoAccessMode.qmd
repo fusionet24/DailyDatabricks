@@ -13,7 +13,7 @@ tags:
     - access-mode
     - standard-compute
     - tips
-draft: true
+draft: false
 ---
 
 ::: {.callout-note title="#MergeInto2027" appearance="simple"}
