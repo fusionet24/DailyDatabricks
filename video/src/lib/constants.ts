@@ -95,26 +95,20 @@ export const THUMBNAIL_CONFIG = {
   durationInFrames: 1,
 } as const;
 
-// Carousel-specific colors (matching PDF design)
+// Shared palette for the 1920 × 1080 carousel series.
 export const CAROUSEL_COLORS = {
-  // Main background red (matching PDF exactly)
-  bgRed: "#CC3333",
-
-  // Text colors
+  bgRed: "#E3242B",
+  redText: "#C71925",
+  paper: "#FAF9F6",
   textWhite: "#FFFFFF",
-  textBlack: "#1A1A1A",
-
-  // Code syntax (light background)
-  codeComment: "#757575",
-  codeMethod: "#E53935", // Red for methods
-  codeString: "#4CAF50", // Green for strings
-  codeLineNum: "#9E9E9E",
-
-  // UI elements
-  windowDot: "#BDBDBD",
+  textBlack: "#191B23",
+  slate: "#596171",
+  rule: "#D4D5D7",
+  codeComment: "#A5B0C4",
+  codeMethod: "#FF8E91",
+  codeString: "#9EE2C6",
+  codeLineNum: "#A2A9BA",
   cardBg: "#FFFFFF",
-
-  // Icon backgrounds
-  iconBgRed: "#CC3333",
-  iconBgBlack: "#1A1A1A",
+  iconBgRed: "#E3242B",
+  iconBgBlack: "#191B23",
 } as const;

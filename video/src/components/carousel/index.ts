@@ -1,4 +1,4 @@
-export { CarouselLayout } from "./CarouselLayout";
-export { CarouselCodeBlock, Comment, Method, Str, Plain, Keyword } from "./CarouselCodeBlock";
+export { CarouselLayout, Cover, Note, Recap, Result, Steps } from "./CarouselLayout";
+export { CarouselCodeBlock } from "./CarouselCodeBlock";
 export * from "./FeatureIcon";
 export * from "./slides";

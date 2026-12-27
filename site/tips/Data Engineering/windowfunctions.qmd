@@ -1,83 +1,83 @@
 ---
-title: "Reusable Window Functions"
-description: "Learn how to define and reuse window specifications across multiple window functions using named windows in Databricks SQL and PySpark."
+title: "Reuse a named SQL window"
+description: "Calculate a total and an average for each product while keeping every sale visible."
 date-modified: "12/03/2024"
 date-format: "DD/MM/YYYY"
-categories: [deltalake,Decembricks]
+categories: [SQL, PySpark, Decembricks]
 #image: Assets/delta-metadata.png
 toc: true
 toc-title: Navigation
 tags:
     - databricks
-    - deltalake
-    - metadata
-    - governance
-    - datalineage
+    - SQL
+    - PySpark
     - tips
     - day3
-     - decembricks
+    - decembricks
 draft: False
 ---
 
-## Summary
+## Keep every sale
 
--   Named window specifications allow you to define a window once and reference it in multiple window functions
--   This improves code readability and reduces duplication when using the same window definition repeatedly
--   Supported in both Databricks SQL and PySpark DataFrame API
-
-## Detail
-
-Window functions are a powerful tool for performing calculations across a set of rows related to the current row. However, when you need to apply the same window definition to multiple functions, the query can quickly become verbose and hard to read.
-
-Named window specifications solve this by allowing you to declare the window spec once and reference it by name. Here's how it works:
+The two tea sales total 40 and average 20. A window lets you show those figures next to each sale. Give the window a name and both expressions can share it.
 
 ::: panel-tabset
 ## Databricks SQL
 
-### Syntax:
-
 ``` sql
-WINDOW { window_name AS window_spec } [, ...]
-```
-
-Where:
-
--   `window_name` is an identifier to reference the window spec
--   `window_spec` is the window definition to share across functions
-
-### Example:
-
-``` sql
-SELECT product, 
-       SUM(sales) OVER monthly_window AS monthly_sales,
-       AVG(sales) OVER monthly_window AS avg_monthly_sales
-FROM sales_data
-WINDOW monthly_window AS (PARTITION BY product ORDER BY date)
+WITH sales(product, amount) AS (
+  VALUES ('Tea', 10), ('Tea', 30), ('Coffee', 12)
+)
+SELECT product, amount,
+       SUM(amount) OVER w AS total,
+       AVG(amount) OVER w AS avg
+FROM sales
+WINDOW w AS (PARTITION BY product)
+ORDER BY product DESC, amount;
 ```
 
 ## PySpark
 
 ``` python
-from pyspark.sql import Window
-from pyspark.sql.functions import *
+from pyspark.sql import Window, functions as F
 
-window = Window.partitionBy("product").orderBy("date")
-
-sales_data = sales_data.select(
-    "product",
-    sum("sales").over(window).alias("monthly_sales"),
-    avg("sales").over(window).alias("avg_monthly_sales")
+sales = spark.createDataFrame(
+    [("Tea", 10), ("Tea", 30), ("Coffee", 12)],
+    ["product", "amount"]
 )
+w = Window.partitionBy("product")
+result = sales.select(
+    "product", "amount",
+    F.sum("amount").over(w).alias("total"),
+    F.avg("amount").over(w).alias("avg")
+)
+result.orderBy(F.desc("product"), "amount").show()
 ```
 :::
 
-## Benefits
+## Result
 
-::: {.callout-tip title="Why use named windows?" appearance="simple"}
--   Makes queries with multiple window functions more concise and readable
--   Allows easy reuse of complex window definitions
--   Helps avoid errors from repeating the same window spec multiple times
-:::
+| Product | Amount | Total | Average |
+|:--------|-------:|------:|--------:|
+| Tea     | 10     | 40    | 20      |
+| Tea     | 30     | 40    | 20      |
+| Coffee  | 12     | 12    | 12      |
+
+Both tea rows carry the same total. Coffee has its own partition, so its single sale is also its average.
+
+## When order matters
+
+The final `ORDER BY` sorts the output. Moving it inside the window changes which rows contribute to each aggregate. For a running total, order by a unique sales sequence and specify a frame.
+
+``` sql
+WINDOW w AS (
+  PARTITION BY product
+  ORDER BY sale_id
+  ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+)
+```
+
+This version needs a `sale_id` column. For the three-row example above, leave the window unordered.
 
 ## Further Reading
 

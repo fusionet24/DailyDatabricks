@@ -1,0 +1,169 @@
+# Optional listing copy, keyed by filename (parent folder for index.qmd).
+# New posts appear automatically using their own front matter.
+TimeBucket:
+  topic: SQL
+  language: SQL
+  title: Group timestamps into 15-minute windows
+  summary: Use time_bucket to measure peak latency, then shift the start of each window by five minutes.
+  tags: [origin, date_trunc, fiscal quarter]
+
+Transactions:
+  topic: Unity Catalog
+  language: SQL
+  title: Commit multiple table writes together
+  summary: Wrap a debit, credit and audit entry in BEGIN ATOMIC and see what rolls back when one statement fails.
+  tags: [rollback, catalog commits]
+
+FineGrainedDMLPrivileges:
+  topic: Unity Catalog
+  language: SQL
+  title: Grant write access without schema changes
+  summary: Give a pipeline INSERT, UPDATE or DELETE access and test which operations still need MODIFY.
+  tags: [GRANT, DML]
+
+WorkspaceDefaults:
+  topic: SQL
+  language: SQL
+  title: Set safer SQL warehouse defaults
+  summary: Limit query time, set the session time zone and apply workspace defaults with Terraform.
+  tags: [STATEMENT_TIMEOUT, ANSI_MODE]
+
+TransformVsWithColumns:
+  topic: Spark
+  language: PySpark
+  title: When to use transform() or withColumns()
+  summary: Compare two ways to clean a DataFrame and see where reusable pipeline steps fit.
+
+Brickster-GettingStarted:
+  topic: Unity Catalog
+  language: R
+  title: Query Databricks from R with brickster
+  summary: Connect to a warehouse, browse Unity Catalog and analyse a table with dplyr.
+
+withColumnsRenamed:
+  topic: Spark
+  language: PySpark
+  title: Rename multiple columns in one call
+  summary: Pass a dictionary to withColumnsRenamed() to clean up vendor field names without a loop.
+  tags: [snake_case, Catalyst]
+
+withColumns:
+  topic: Spark
+  language: PySpark
+  title: Replace 20 withColumn() calls with one
+  summary: Group independent expressions in withColumns() to keep the logical plan shallow.
+  tags: [Catalyst, projection]
+
+ManagedMCPServers:
+  topic: AI
+  language: Python
+  title: Connect agents to managed MCP servers
+  summary: Discover tools at runtime and compare Genie, Vector Search, SQL and Unity Catalog functions.
+  tags: [Model Context Protocol]
+
+TracesInUnityCatalog:
+  topic: AI
+  language: Python
+  title: Store MLflow traces in Unity Catalog
+  summary: Link an experiment to a schema and query the resulting Delta tables for slow spans.
+
+LakeflowJobsSystemTables:
+  topic: Operations
+  language: SQL
+  title: Find failed jobs with Lakeflow system tables
+  summary: Query the run timeline for failures, compare durations and estimate costs from billing data.
+  tags: [system.lakeflow, system.billing]
+
+TellR-GettingStarted:
+  topic: AI
+  language: Python
+  title: Build a slide deck from data with TellR
+  summary: Install TellR, connect a Genie space and turn the Bakehouse sales data into interactive slides.
+
+UnitTests:
+  topic: Notebooks
+  language: Python
+  title: Discover unit tests in a notebook
+  summary: Find unittest.TestCase subclasses in the current module and run them as a suite.
+
+bindings:
+  topic: Notebooks
+  language: Python
+  title: Read job parameters in a notebook
+  summary: Compare named widgets with getCurrentBindings() when you need every parameter in a run.
+
+DownloadLinksInFileStore:
+  topic: Notebooks
+  language: Python
+  title: Create a download link in legacy FileStore
+  summary: Trace how an older notebook copies an Excel file to FileStore and builds a link with displayHTML.
+  tags: [DBFS]
+
+moremagics:
+  topic: Notebooks
+  language: Python
+  title: Time cells and log notebook commands
+  summary: Measure repeated runs with %%timeit and capture input history with %logstart.
+
+MetadataDriven:
+  topic: Unity Catalog
+  language: PySpark
+  title: Compare schemas across environments
+  summary: Walk the metadata tree with spark.catalog and spot differences in tables and columns.
+
+Customcellmagics:
+  topic: Notebooks
+  language: Python
+  title: Write your own IPython magic commands
+  summary: Register line and cell magics for common tasks such as inspecting a SQL execution plan.
+
+managedIdentity:
+  topic: Operations
+  language: Python
+  title: Explore the Azure workspace identity
+  summary: Examine an unofficial pattern for accessing Key Vault and Storage with a managed identity.
+
+windowfunctions:
+  topic: SQL
+  language: SQL
+  title: Reuse one window for several calculations
+  summary: Share one product partition between SUM and AVG in SQL or PySpark.
+  tags: [named windows, OVER, PARTITION BY]
+
+userMetdataData:
+  topic: Delta Lake
+  language: PySpark
+  title: Tag Delta commits with a run ID
+  summary: Attach userMetadata to a write and retrieve it later with DESCRIBE HISTORY.
+
+IpythonEvents:
+  topic: Notebooks
+  language: Python
+  title: Run checks after each notebook cell
+  summary: Hook into IPython events to log execution and validate DataFrames automatically.
+
+NOOP:
+  topic: Spark
+  language: PySpark
+  title: Test a Spark job without saving the output
+  summary: Use the noop writer to run your transformations while discarding the result.
+  tags: [performance, benchmark]
+
+IpythonWidgets:
+  topic: Notebooks
+  language: Python
+  title: Get the current notebook path
+  summary: Read the notebookPath property from the context object in Python, Scala or R.
+
+context:
+  topic: Notebooks
+  language: Python
+  title: Inspect the notebook context
+  summary: Convert the context to a dictionary and find the cluster ID and other values for your logs.
+
+INVALID_STATE.RESTORATION_PERIOD_EXPIRED:
+  topic: Unity Catalog
+  language: SQL
+  title: Recover a dropped table by ID
+  summary: Use SHOW TABLES DROPPED to find the right version when another table has taken its name.
+  tags: [UNDROP]

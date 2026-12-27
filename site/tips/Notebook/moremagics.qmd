@@ -52,13 +52,17 @@ Some of the most commonly used magic commands include:
 -   `%%html` - render the cell as HTML
 -   `%%sql` - execute contents of cell as SQL in a temporary context
 
-**::: {.callout-note title="Familiar Magics" appearance="simple"}** You're likely already familiar with magics for common languages like `%python`, `%sql`, `%r`, and `%scala`. In this post, we'll focus on some lesser-known but equally powerful magics. :::
+::: {.callout-note title="Familiar Magics" appearance="simple"}
+You're likely already familiar with magics for common languages like `%python`, `%sql`, `%r`, and `%scala`. In this post, we'll focus on some lesser-known but equally powerful magics.
+:::
 
 ## Timing Code Execution
 
 One of the most practical applications of magic commands is timing code execution to identify performance bottlenecks. The `%time` and `%%timeit` magics are your go-to tools for this.
 
-**::: {.callout-note title="Line vs Cell Magics" appearance="simple"}** Remember, line magics like `%time` operate on a single line, while cell magics like `%%timeit` operate on the entire contents of the cell. :::
+::: {.callout-note title="Line vs Cell Magics" appearance="simple"}
+Remember, line magics like `%time` operate on a single line, while cell magics like `%%timeit` operate on the entire contents of the cell.
+:::
 
 ### Using %time
 
@@ -111,7 +115,7 @@ df.count()
 
 This will log all stdout/stderr output as well as execution metadata to a log file.
 
-To stop logging, use `%%logstop`:
+To stop logging, use `%logstop`:
 
 ``` python
 %logstop

@@ -1,0 +1,79 @@
+"""Run with python scripts/test_carousel.py. No workspace or network required."""
+
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from generate_carousel import CODE_WIDTH, _code_pages, _font, generate_carousel
+from qmd_parser import CodeBlock, parse_qmd
+
+
+class CarouselTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.article = Path(self.folder.name) / "example.qmd"
+        self.article.write_text("""---
+title: Finding the largest sale
+description: Compute the maximum value using SQL or Python.
+---
+```{python}
+#| include: false
+## Summary
+- hidden setup instructions
+```
+```{r, echo=FALSE}
+secret <- "hidden"
+```
+```{=html}
+<div>Raw HTML</div>
+```
+## Summary
+* One **aggregate** is enough.
+
+* Use `max` with a column.
+## Python
+```{python}
+#| eval: false
+#| output: false
+# Keep the rows
+print(max(sales))
+```
+## SQL
+``` sql
+SELECT MAX(amount) FROM sales
+```
+""", encoding="utf-8")
+
+    def test_visible_examples_only(self):
+        tip = parse_qmd(self.article)
+        self.assertEqual(tip.summary_points, ["One aggregate is enough.", "Use max with a column."])
+        self.assertEqual([(b.lang, b.heading) for b in tip.code_blocks],
+                         [("python", "Python"), ("sql", "SQL")])
+        self.assertEqual(tip.code_snippet, "# Keep the rows\nprint(max(sales))")
+
+    def test_long_code_is_preserved(self):
+        code = "\n".join(f'  value_{i} = "{"x" * 156}"' for i in range(39))
+        block = CodeBlock("python", code)
+        pages = _code_pages(block)
+        self.assertGreater(len(pages), 1)
+        rebuilt = []
+        for _, size, rows, _, _ in pages:
+            for number, text, offset in rows:
+                self.assertEqual(text, code[offset:offset + len(text)])
+                self.assertLessEqual(_font("mono", size).getlength(text), CODE_WIDTH + 1)
+                if number is not None:
+                    rebuilt.append("")
+                rebuilt[-1] += text
+        self.assertEqual(code, "\n".join(rebuilt))
+
+    def test_pdf_and_indices(self):
+        for indices in ([0], [-1], [3]):
+            with self.assertRaises(SystemExit):
+                generate_carousel(self.article, self.folder.name, indices)
+        path = generate_carousel(self.article, self.folder.name, [2, 1])
+        self.assertTrue(Path(path).read_bytes().startswith(b"%PDF-"))
+
+
+if __name__ == "__main__":
+    unittest.main()

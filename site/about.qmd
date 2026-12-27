@@ -1,12 +1,10 @@
 ---
-title: "About"
+title: "About Daily Databricks"
 image: profile.jpg
+toc: false
 about:
   template: solana
   links:
-    - icon: twitter
-      text: Twitter
-      href: https://twitter.com/fusionet24
     - icon: bluesky
       text: Bluesky
       href: https://bsky.app/profile/fusionet24.com
@@ -14,23 +12,15 @@ about:
       text: LinkedIn
       href: https://linkedin.com/scottjamesbell
     - icon: github
-      text: Github
+      text: GitHub
       href: https://github.com/fusionet24
     - icon: envelope-at
-      text: Email Me
-      href: dailydatabricks@scottjamesbell.com
+      text: Email
+      href: mailto:dailydatabricks@scottjamesbell.com
 ---
 
-### About this site
+I’m Scott Bell, a principal consultant at RapidData. I started Daily Databricks to keep the snippets I found myself explaining more than once.
 
--   Provide a central resource of Small actionable pieces of information
--   Document the Undocumented
--   Allow me to Implement D-R-Y (Do not repeat yourself) IRL
+Most tips start with a problem from a notebook or a SQL editor. I show the code, what to expect and the detail that can catch you out. The [visual guides](index.qmd#guides) walk through one example at a time.
 
-A place to learn new and wonderful hacks! 🤠
-
-### Who Runs it?
-
-This site is run by Scott Bell who is currently a Principal Consultant at RapidData LTD. Previously he was the UK&I Databricks SME at Avanade. His background is Data Engineering, Architecture and Data Science.
-
-I write a few other places, [My Year In Data](https://www.myyearindata.com) and my [codementor blog](https://www.codementor.io/@fusionet24/create-your-own-magic-commands-in-databricks-1w8y1pdpqe)
+Before RapidData, I was the UK and Ireland Databricks subject matter expert at Avanade. I also write at [My Year In Data](https://www.myyearindata.com) and on [Codementor](https://www.codementor.io/@fusionet24/create-your-own-magic-commands-in-databricks-1w8y1pdpqe).
