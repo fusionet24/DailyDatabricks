@@ -21,9 +21,9 @@ listing:
   <div id="feature"></div>
   <div id="catalogue" aria-label="Library">
     <div class="dd-tools">
-      <h2 id="library-title">Latest tips</h2>
+      <h2 id="library-title" class="no-anchor">Latest tips</h2>
       <div class="dd-filters">
-        <label class="dd-query"><span class="visually-hidden">Search the library</span><input id="dd-input" type="search" placeholder="Search tips…" autocomplete="off"></label>
+        <label class="dd-query"><span class="visually-hidden">Search the library</span><input id="dd-input" type="search" placeholder="Search tips" autocomplete="off"></label>
         <select id="dd-sort" aria-label="Sort results">
           <option value="new">Newest first</option>
           <option value="old">Oldest first</option>

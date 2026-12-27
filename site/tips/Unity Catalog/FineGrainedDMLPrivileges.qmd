@@ -1,7 +1,7 @@
 ---
 title: "Grant Write Access Without Handing Over the Schema"
 description: "Unity Catalog now has INSERT, UPDATE, and DELETE privileges. Use them instead of MODIFY to let a principal change a table's data without changing its shape."
-date-modified: "24/08/2026"
+date-modified: "2026-08-24"
 date-format: "DD/MM/YYYY"
 categories: [Unity Catalog, governance, sql]
 toc: true

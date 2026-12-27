@@ -281,5 +281,5 @@ Custom IPython magics can streamline your Databricks workflow by automating comm
 
 ## Further Reading
 - [Official IPython Magic Documentation](https://ipython.readthedocs.io/en/stable/config/custommagics.html)
-- [Databricks Notebook Content](content.qmd)
+- [Databricks notebook context](context.qmd)
 

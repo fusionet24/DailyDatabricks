@@ -1,6 +1,6 @@
 ---
-title: "Enhancing Delta Tables with Custom Metadata Logging"
-description: "Learn how to leverage Delta Lake custom metadata for better data lineage, governance, and pipeline observability. Includes practical examples and best practices."
+title: "Trace a Delta write to a pipeline run"
+description: "Attach a run ID to an individual commit, then find it in the table history."
 date-modified: "12/02/2024"
 date-format: "DD/MM/YYYY"
 categories: [deltalake,Decembricks]
@@ -20,26 +20,30 @@ draft: False
 day: 2
 ---
 
-## Summary
+## Tag one write
 
--   Learn how to enrich your Delta tables with custom metadata for better data lineage and governance
--   Implement metadata logging at both session and individual write operation levels
--   Explore practical use cases for leveraging custom metadata in data pipelines
+Here `df` contains the new orders. Replace the example ID with the run ID from your pipeline and use a test table for the append.
 
-## Introduction
+``` python
+run_id = "orders-42"
+writer = df.write.format("delta").mode("append")
+(writer
+    .option("userMetadata", run_id)
+    .saveAsTable("orders"))
+```
 
-When working with Delta Lake tables in Databricks, one often overlooked but powerful feature is the ability to log custom metadata. This capability allows you to embed valuable context directly into your Delta table's commit history, making it easier to track data lineage, audit changes, and maintain documentation. In this post, we'll explore how to implement custom metadata logging and discuss some practical applications.
+``` sql
+DESCRIBE HISTORY orders;
+```
 
-## Setting Up Custom Metadata
+Find `orders-42` in the `userMetadata` column and read the version on that row. The ID belongs to the commit. The schema of the orders table stays the same.
 
-### Session-Level Configuration
+## Set a session default
 
-You can configure custom metadata logging for all Delta operations in a Spark session. Here's how to do it in different languages:
+On classic compute, set a default for the session. A value on an individual write takes precedence. On serverless compute, use the writer option above. [Databricks documents the compute differences here](https://learn.microsoft.com/en-us/azure/databricks/tables/operations/custom-metadata).
 
 ::: panel-tabset
 ## Python
-
-### Session Level Config
 
 ``` python
 # Using SparkConf
@@ -51,7 +55,7 @@ spark.conf.set(
 
 ### Operation-Level Configuration
 
-For more granular control, you can add metadata to specific Dataframe Writer operations:
+Override the session value on one write.
 
 ``` python
 df.write.format("delta") \
@@ -207,10 +211,6 @@ metadataHistory.show(false)
 ::: {.callout-tip title="Pro Tip" appearance="simple"}
 The history command returns a DataFrame, so you can leverage all the standard DataFrame operations to analyze your metadata. For example, you could: - Parse JSON metadata into structured columns - Aggregate metadata patterns over time - Join with other tracking tables for comprehensive lineage
 :::
-
-## Conclusion
-
-Custom metadata logging in Delta tables provides a powerful way to enhance your data lake's observability and governance. By implementing these practices, you can build more maintainable and traceable data pipelines.
 
 ## Further Reading
 

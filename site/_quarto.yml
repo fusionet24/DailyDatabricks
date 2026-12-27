@@ -23,6 +23,7 @@ website:
     logo: assets/mark.svg
     background: light
     collapse-below: lg
+    pinned: true
     left:
       - href: index.qmd
         text: Tips
@@ -35,7 +36,7 @@ website:
     right:
       - icon: envelope
         href: subscribe.html
-        text: Newsletter
+        text: Subscribe
   search:
     location: navbar
     type: overlay

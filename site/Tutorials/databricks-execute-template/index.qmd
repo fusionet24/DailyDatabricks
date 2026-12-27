@@ -1,7 +1,7 @@
 ---
 title: "Databricks Execution Template"
 description: "Template for posts that execute code against a Databricks cluster"
-date-modified: "30/01/2026"
+date-modified: "2026-01-30"
 date-format: "DD/MM/YYYY"
 draft: true
 categories: [Tutorials]

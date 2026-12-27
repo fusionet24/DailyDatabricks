@@ -25,7 +25,7 @@
   try{saved=new Set(JSON.parse(localStorage.getItem('dd.saved')||'[]'));}catch{}
   const saveBtn=item=>'<button type="button" class="dd-save" aria-pressed="'+saved.has(item.id)+'" aria-label="Save '+esc(item.title)+'" title="Save for later" data-save="'+esc(item.id)+'">'+icon('save')+'</button>';
   const showButton=(s,video=true)=>'<button class="dd-watch" data-story="'+s.key+'" data-mode="'+(video?'video':'slides')+'">'+icon(video?'play':'slides',17)+(video?'Watch '+DD_frames.duration(s)+'s':'View slides')+'</button>';
-  const readLink=(item,label='Read tip')=>'<a class="dd-primary" href="'+esc(root+item.url)+'">'+label+icon('right',18)+'</a>';
+  const readLink=(item,label='Read tip')=>'<a class="dd-primary" href="'+esc(root+item.url)+'">'+label+'</a>';
   let notice;
   function message(msg){
     if(!notice){notice=document.createElement('div');notice.className='dd-notice'; notice.setAttribute('role','status');document.body.append(notice);}
@@ -126,7 +126,11 @@
     const head=$('#title-block-header');
     if(item && head){
       const story=storyFor(item);
-      head.insertAdjacentHTML('beforebegin','<a class="dd-back" href="'+root+'index.html'+(item.type==='tutorial'?'#tutorials':'')+'">'+icon('left',16)+' All '+item.type+'s</a>');
+      // Use the index's shorter display copy without touching executed notebook outputs.
+      const title=head.querySelector('h1.title'), desc=head.querySelector('.description');
+      if(title && item.title)title.textContent=item.title;
+      if(desc && item.summary)desc.textContent=item.summary;
+      head.insertAdjacentHTML('beforebegin','<a class="dd-back" href="'+root+'index.html'+(item.type==='tutorial'?'#tutorials':'')+'">'+'All '+item.type+'s</a>');
       head.insertAdjacentHTML('afterend','<div class="dd-byline"><span>'+esc(item.language)+' · '+item.minutes+' min read</span>'+(story?showButton(story,false)+showButton(story):'')+saveBtn(item)+'</div>');
     }
     return;
@@ -159,7 +163,7 @@
       '<div class="dd-meta">'+esc(a.topic)+'<span>·</span>'+ (guides?DD_frames.duration(story)+'s':a.minutes+' min read')+'</div>'+
       '<div class="dd-info"><h3><a href="'+esc(root+a.url)+'">'+esc(guides?story.name:a.title)+'</a></h3>'+
       '<p>'+esc(guides?story.summary:a.summary)+'</p></div>'+
-      '<div class="dd-card-end">'+(guides?showButton(story,false)+showButton(story):'<time>'+date+'</time>'+saveBtn(a))+'</div></article>';
+      '<div class="dd-card-end">'+(guides?showButton(story,false)+showButton(story):'<time>'+date+'</time>')+saveBtn(a)+'</div></article>';
   }
   function render(){
     const items=rows(), terms=query.value.trim().toLowerCase().split(/\s+/);
@@ -174,7 +178,7 @@
     $('#library-title').textContent=page==='tutorials'?'Tutorials':page==='guides'?'Visual guides':topic==='Saved'?'Saved tips':query.value?'Search results':sort.value==='new'?'Latest tips':'All tips';
     $('#entries').className='dd-'+layout;
     document.querySelectorAll('[data-layout]').forEach(e=>e.setAttribute('aria-pressed',e.dataset.layout===layout));
-    $('#count').textContent=matches.length+' results';
+    $('#count').textContent=matches.length+(matches.length===1?' result':' results');
     $('#entries').innerHTML=matches.slice(0,limit).map(card).join('')||
       '<div class="dd-empty"><p>'+(topic==='Saved'&&!query.value?'Bookmark an article to save it on this device.':'No matching articles.')+'</p><button class="dd-watch" data-reset>Clear filters</button></div>';
     $('#more').innerHTML=matches.length>limit?'<button data-more class="dd-watch">Show more '+icon('more',16)+'</button>':'';
@@ -184,7 +188,8 @@
     topic='All';limit=9;sort.value='new';
     const hash=new URLSearchParams(location.hash.slice(1));
     query.value=hash.get('category')||hash.get('tag')||'';
-    query.placeholder='Search '+page+'…';
+    query.placeholder='Search '+page;
+    sort.querySelector('[value=quick]').hidden=page==='guides';
     $('#feature').hidden=page!=='tips';
     if(page==='tips')hero();
     document.querySelectorAll('.navbar-nav .nav-link').forEach(a=>{
@@ -209,7 +214,11 @@
     if('more' in data)limit+=9;
     if('reset' in data){topic='All';query.value='';}
     render();
-    if(data.topic)Array.from(document.querySelectorAll('[data-topic]')).find(el=>el.dataset.topic===topic)?.focus({preventScroll:true});
+    if(data.topic){
+      const selected=Array.from(document.querySelectorAll('[data-topic]')).find(el=>el.dataset.topic===topic);
+      selected?.focus({preventScroll:true});
+      if(selected) $('#topics').scrollLeft=Math.max(0,selected.offsetLeft-$('#topics').offsetLeft-20);
+    }
     if('more' in data)document.querySelectorAll('.dd-card h3 a')[limit-9]?.focus({preventScroll:true});
   };
   query.oninput=sort.onchange=()=>{limit=9;render();};

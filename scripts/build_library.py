@@ -20,21 +20,9 @@ INDEX = SITE / "assets/library.js"
 COPY = Path(__file__).with_name("library.yml")
 LANGUAGES = {"python": "Python", "sql": "SQL", "r": "R", "scala": "Scala", "bash": "Bash"}
 
-# Legacy slash dates are generally US style. These ambiguous UK dates are
-# confirmed by the original publication commits, unlike date-format (display).
-DAY_FIRST = {
-    "TimeBucket": "11/09/2026",
-    "ManagedMCPServers": "07/02/2026",
-    "TracesInUnityCatalog": "07/02/2026",
-    "LakeflowJobsSystemTables": "07/02/2026",
-}
-
-
 def iso_date(value, key):
     if not value:
         return ""
-    if DAY_FIRST.get(key) == value:
-        return datetime.strptime(value, "%d/%m/%Y").date().isoformat()
     for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%d/%m/%Y"):
         try:
             return datetime.strptime(str(value), fmt).date().isoformat()

@@ -127,13 +127,13 @@ windowfunctions:
   topic: SQL
   language: SQL
   title: Reuse one window for several calculations
-  summary: Define the partition and sort order once, then share them between SUM and AVG in SQL or PySpark.
+  summary: Share one product partition between SUM and AVG in SQL or PySpark.
   tags: [named windows, OVER, PARTITION BY]
 
 userMetdataData:
   topic: Delta Lake
   language: PySpark
-  title: Tag Delta commits with a pipeline ID
+  title: Tag Delta commits with a run ID
   summary: Attach userMetadata to a write and retrieve it later with DESCRIBE HISTORY.
 
 IpythonEvents:

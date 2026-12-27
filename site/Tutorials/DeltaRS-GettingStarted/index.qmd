@@ -2,7 +2,7 @@
 title: "Getting Started with Delta-RS: Delta Lake Without Spark"
 subtitle: "Read, write, and manage Delta tables using the deltalake Python library"
 description: "Learn how to use the delta-rs (deltalake) Python library to work with Delta tables without Spark."
-date-modified: "11/02/2026"
+date-modified: "2026-02-11"
 date-format: "DD/MM/YYYY"
 categories: [Delta Lake, delta-rs, Python, Tutorials]
 toc: true
