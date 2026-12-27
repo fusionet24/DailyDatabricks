@@ -87,6 +87,7 @@ website:
         - section: "NewsLetter"
           contents:
             - href: subscribe.html
+              text: "Subscribe"
   
     style: "floating"
     
