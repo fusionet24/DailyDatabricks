@@ -97,6 +97,8 @@ ORDER BY estimated_cost DESC;
 Jobs running on all-purpose (interactive) compute share resources with other workloads, so cost attribution will not be precise. For accurate per-job costing, use dedicated job compute or serverless compute.
 :::
 
+What does a successful run cost once you include retries? Use the [cost per successful run calculator](https://rapiddata.dev/databricks-consulting/#example) with the total spend and the number of successful runs for the same period.
+
 ### Monitor Job Duration Trends
 
 Track whether your jobs are getting slower over time:

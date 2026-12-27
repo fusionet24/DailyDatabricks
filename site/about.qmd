@@ -31,6 +31,6 @@ A place to learn new and wonderful hacks! 🤠
 
 ### Who Runs it?
 
-This site is run by Scott Bell who is currently a Principal Consultant at RapidData LTD. Previously he was the UK&I Databricks SME at Avanade. His background is Data Engineering, Architecture and Data Science.
+This site is run by Scott Bell who is currently a Principal Consultant at [RapidData Ltd](https://rapiddata.dev/). Previously he was the UK&I Databricks SME at Avanade. His background is Data Engineering, Architecture and Data Science.
 
 I write a few other places, [My Year In Data](https://www.myyearindata.com) and my [codementor blog](https://www.codementor.io/@fusionet24/create-your-own-magic-commands-in-databricks-1w8y1pdpqe)
