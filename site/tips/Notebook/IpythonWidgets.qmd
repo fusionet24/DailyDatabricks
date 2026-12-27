@@ -2,7 +2,7 @@
 title: "Notebook Context"
 subtitle: ""
 description: "Learn about the Notebook Context Object and how you can leverage it to enhance your notebook logging and experience."
-date-modified: "10/05/2023"
+date-modified: "2023-05-10"
 date-format: "DD/MM/YYYY"
 categories: [context, notebook,dbutils]
 image: Assets/notebook-context.png
