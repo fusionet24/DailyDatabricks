@@ -1,0 +1,93 @@
+---
+title: "Move AI Functions to Databricks Runtime 17.3 by February 1"
+description: "From February 1, 2027, ai_query, ai_classify, and most other AI Functions return an error on runtimes below 17.3 LTS. Find the clusters that still call them."
+date: "2027-01-19"
+date-format: "DD/MM/YYYY"
+categories: [AI, Spark, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - ai-functions
+    - databricks-runtime
+    - system-tables
+    - migration
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN DELETE` | Ends February 1, 2027 | November 2026
+:::
+
+## Summary
+
+-   AI Functions that require Databricks Runtime 15.4 LTS today require 17.3 LTS from February 1, 2027.
+-   Calls on older runtimes return an error from that date.
+-   Two system tables help you find the clusters to upgrade.
+
+## What changed
+
+Until February 1, 2027, Databricks Runtime 15.4 LTS is enough for `ai_query`, `ai_classify`,
+`ai_extract`, `ai_gen`, `ai_summarize`, `ai_translate`, `ai_mask`, and similar functions. On
+November 5, 2026, Databricks announced that the minimum moves to 17.3 LTS.
+
+The change doesn't affect `ai_forecast`, `ai_top_drivers`, `ai_detect_anomalies`,
+`ai_predict_class`, `ai_predict_value`, `vector_search`, or the AI Functions REST API.
+
+## What to do
+
+The following query lists clusters below 17.3 that were billed for AI Function inference in the
+last 30 days. Run it as an account admin, or as a user with access to both system tables.
+
+``` sql
+WITH latest AS (
+  SELECT workspace_id, cluster_id, cluster_name, cluster_source, owned_by, dbr_version
+  FROM system.compute.clusters
+  -- The table keeps one row per configuration change. Keep the newest.
+  QUALIFY row_number() OVER (
+    PARTITION BY workspace_id, cluster_id ORDER BY change_time DESC
+  ) = 1
+)
+SELECT
+  c.workspace_id,
+  c.cluster_name,
+  c.cluster_source,
+  c.owned_by,
+  c.dbr_version,
+  max(u.usage_date) AS last_ai_usage
+FROM system.billing.usage AS u
+JOIN latest AS c
+  ON  u.workspace_id = c.workspace_id
+  AND u.usage_metadata.cluster_id = c.cluster_id
+WHERE u.usage_date >= current_date() - INTERVAL 30 DAYS
+  AND (
+    u.billing_origin_product = 'AI_FUNCTIONS'
+    OR u.product_features.model_serving.offering_type = 'BATCH_INFERENCE'
+  )
+  -- Matches every runtime below 17.3.
+  AND c.dbr_version RLIKE '^([0-9]|1[0-6]|17[.][0-2])[.]'
+GROUP BY ALL
+ORDER BY last_ai_usage DESC;
+```
+
+Upgrade each result to 17.3 LTS or above. For rows where `cluster_source` is `JOB`, change the
+runtime in the job definition.
+
+## Watch for
+
+-   **17.3 is only the minimum.** Databricks recommends 18.2 or above for AI Functions.
+    `ai_search`, `ai_enrich`, and `ai_prep_search` already require 18.2.
+-   **The query can miss clusters.** The docs show the cluster join only for `MODEL_SERVING`
+    records, so `ai_classify` and `ai_extract` usage under `AI_FUNCTIONS` might not match. A
+    quarterly job can sit outside the 30-day window. Search your repositories for `ai_` calls too.
+-   **`system.compute.clusters` is regional.** Run the query once in each region you use.
+-   **`ai_decide` changes twice that day.** Its version 1.0 syntax also loses support on
+    February 1, 2027, so a runtime upgrade alone doesn't fix Beta-era calls.
+
+## References & Further Reading
+
+-   [AI Functions requirements](https://learn.microsoft.com/en-us/azure/databricks/large-language-models/ai-functions#requirements)
+-   [What's coming](https://learn.microsoft.com/en-us/azure/databricks/release-notes/whats-coming)
+-   [Compute system tables reference](https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/compute)
+-   [November 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/november)

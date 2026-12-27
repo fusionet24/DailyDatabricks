@@ -1,0 +1,100 @@
+---
+title: "Replace the six models that retire by mid-March 2027"
+description: "Gemini 3.7 Flash goes first, on January 14, 2027. Five more models on Foundation Model APIs follow by March 15. Find who still calls them before the calls fail."
+date: "2027-01-04"
+date-format: "DD/MM/YYYY"
+categories: [AI, governance, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - foundation-model-apis
+    - model-retirement
+    - ai-query
+    - system-tables
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN DELETE` | Ends January 14, 2027 | November 2026
+:::
+
+## Summary
+
+-   Six models on Foundation Model APIs have retirement dates between January 14 and March 15, 2027.
+-   After its date, any workload that calls the model stops working.
+-   The recommended replacement might not be available in your cloud or region.
+
+## What changed
+
+Databricks announced these dates in November and December 2026:
+
+| Model | Retires in 2027 | Replacement |
+|---|---|---|
+| Gemini 3.7 Flash | January 14 | Gemini 4 Hydrogen |
+| DeepSeek V4.1 Flash 1017 Fast, on AWS only | January 22 | DeepSeek V4.1 Flash 1214 Fast |
+| Llama 3.3 70B Instruct, in Europe (except batch inference) and Asia Pacific only | January 31 | GPT OSS 120B or 20B |
+| GLM 5.2 | February 4 | GLM 5.3 |
+| DeepSeek V4.1 Flash (1017) | February 19 | DeepSeek V4.1 Flash (1214) |
+| Claude Sonnet 4.5 | March 15 | Claude Sonnet 5.5 |
+
+## What to do
+
+The following query lists who called these models in the last 30 days. Run it as an account
+admin or a user with access to these system tables (Public Preview).
+
+``` sql
+WITH calls AS (
+  SELECT 'serving endpoint' AS source, eu.requester,
+         lower(se.entity_name) AS model, eu.request_time AS called_at
+  FROM system.serving.endpoint_usage AS eu
+  JOIN (SELECT DISTINCT served_entity_id, entity_name
+        FROM system.serving.served_entities) AS se
+    ON eu.served_entity_id = se.served_entity_id
+  UNION ALL
+  -- A custom endpoint name can hide the model, so keep the destination too.
+  SELECT 'unity gateway', requester,
+         lower(concat_ws(' -> ', endpoint_name, destination_name)), event_time
+  FROM system.ai_gateway.usage
+)
+SELECT source, model, requester,
+       count(*)       AS calls,
+       max(called_at) AS last_call
+FROM calls
+WHERE called_at >= current_date() - INTERVAL 30 DAYS
+  -- In LIKE, _ matches any single character, so it covers -, _, and . in names.
+  AND model LIKE ANY (
+    '%gemini_3_7_flash%',
+    '%deepseek_v4_1_flash_1017%',
+    '%llama%3_3_70b%',
+    '%glm_5_2%',
+    '%claude_sonnet_4_5%'
+  )
+GROUP BY ALL
+ORDER BY calls DESC;
+```
+
+Ignore the Llama rows if your workspaces are outside Europe and Asia Pacific. The `system.serving`
+tables cover only your current region, and only endpoints with usage tracking enabled.
+
+Then search your repositories for the same names, because less frequent jobs aren't in the result.
+
+## Watch for
+
+-   **Check that the replacement exists where you are.** In late December 2026, the Azure
+    documentation didn't list Gemini 4 Hydrogen or DeepSeek V4.1 Flash (1214).
+    On AWS, DeepSeek V4.1 Flash 1214 Fast is offered in `us-east-1`, while 1017 Fast is also in
+    `us-west-2`.
+-   **Don't count on a redirect.** Gemini 3.6 Flash had one and GPT-5 didn't. The notices for these six
+    models don't mention one.
+-   **New workspaces are already locked out.** Only workspaces that used a model in the 30 days
+    before its deprecation notice keep access.
+
+## References & Further Reading
+
+-   [Legacy, deprecated, and retired models](https://learn.microsoft.com/en-us/azure/databricks/machine-learning/retired-models-policy)
+-   [Foundation models available on Foundation Model APIs](https://learn.microsoft.com/en-us/azure/databricks/machine-learning/foundation-model-apis/supported-models)
+-   [Model availability by region](https://learn.microsoft.com/en-us/azure/databricks/unity-gateway/model-region-availability)
+-   [November 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/november)
+-   [December 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/december)

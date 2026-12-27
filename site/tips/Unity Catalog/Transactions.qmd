@@ -1,7 +1,8 @@
 ---
 title: "Make multi-table writes all-or-nothing"
 description: "Transactions are GA on Unity Catalog managed tables. Wrap several statements in BEGIN ATOMIC ... END so they commit together or roll back together."
-date-modified: "27/08/2026"
+date: "2026-08-27"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [Unity Catalog, Delta, sql, transactions]
 toc: true
@@ -36,12 +37,13 @@ Group the statements and the lakehouse guarantees all or nothing.
 You need the following:
 
 -   A SQL warehouse, serverless compute, or a cluster running Databricks Runtime 18.0 or above.
+    Interactive transactions need a SQL warehouse.
 -   Unity Catalog managed tables with the `catalogManaged` table feature on every write target.
 -   Permission to create a schema and tables in a catalog. This guide uses `main`.
 
 ## Create the tables
 
-Run the following statements outside a transaction. Transactions don't support DDL.
+Run the following statements outside a transaction. Transactions don't support this DDL.
 
 Set `delta.feature.catalogManaged` at creation time. Catalog commits move commit coordination
 from the file system to Unity Catalog, which is what lets one commit span two tables.
@@ -190,7 +192,8 @@ single commit, with the individual operations as JSON metadata. Auditing and rol
 
 ## Limits worth knowing
 
--   No DDL. Run `CREATE`, `ALTER`, and `DROP` outside the transaction.
+-   No DDL, except `CREATE TEMPORARY TABLE` on Databricks Runtime 19 and above. Run every other
+    `CREATE`, `ALTER`, and `DROP` outside the transaction.
 -   No time travel, no `SHOW TABLES`, and no queries against system tables inside a transaction.
 -   No path-based access. Selecting straight from a storage path fails with `PATH_BASED_ACCESS`. To
     read a non-transactional source, register it as a table and add the
@@ -199,8 +202,8 @@ single commit, with the individual operations as JSON metadata. Auditing and rol
 -   Every transaction rolls back after 48 hours.
 
 ::: {.callout-important title="Iceberg" appearance="simple"}
-Transactions that write to Unity Catalog managed Iceberg tables are still in Private Preview.
-Managed Delta tables are GA.
+Transactions that write to Unity Catalog managed Iceberg tables have been GA since October 2026.
+Managed Delta tables have been GA since July 2026.
 :::
 
 ## Clean up

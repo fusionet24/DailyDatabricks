@@ -1,7 +1,8 @@
 ---
 title: "Storing MLflow Traces in Unity Catalog"
 description: "Learn how to store MLflow traces in Unity Catalog tables using OpenTelemetry format for governed, queryable observability of your AI applications."
-date-modified: "07/02/2026"
+date: "2026-02-07"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [MLflow, Unity Catalog, Observability]
 toc: true
@@ -27,7 +28,7 @@ draft: false
 
 If you are building generative AI applications on Databricks, observability matters. You need to understand what your models and agents are doing, how they are performing, and where things go wrong. MLflow has long provided tracing capabilities, but traces were historically tied to MLflow experiments with limited querying and access control options.
 
-As of January 2026, you can now store MLflow traces directly in Unity Catalog tables using an OpenTelemetry-compatible (OTEL) format. This means your trace data lives alongside the rest of your governed data assets — queryable with SQL, secured with UC permissions, and stored in Delta tables with unlimited retention. This feature is currently in Beta.
+As of January 2026, you can now store MLflow traces directly in Unity Catalog tables using an OpenTelemetry-compatible (OTEL) format. This means your trace data lives alongside the rest of your governed data assets — queryable with SQL, secured with UC permissions, and stored in Delta tables with unlimited retention. This feature has been generally available since July 2026.
 
 ## Why Store Traces in Unity Catalog?
 
@@ -41,52 +42,48 @@ Compared to the default experiment-based storage, Unity Catalog trace storage gi
 
 ## Getting Started
 
-You will need MLflow 3.9.0 or later and a Unity Catalog-enabled workspace.
+You will need MLflow 3.14.0 or later, a Unity Catalog-enabled workspace, and a SQL warehouse that you can use.
 
 ``` python
-pip install "mlflow[databricks]>=3.9.0" --upgrade
+pip install "mlflow[databricks]>=3.14.0" --upgrade
 ```
 
 ### Link an Experiment to a UC Schema
 
-First, create or select an experiment and link it to a Unity Catalog schema. Three Delta tables are created automatically to store spans, metrics, and logs.
+First, create an experiment and link it to an existing Unity Catalog schema. You can only link an experiment when you create it. Four Delta tables are created automatically to store spans, metrics, logs, and annotations.
 
 ``` python
+import os
+
 import mlflow
-from mlflow.entities import UCSchemaLocation
-from mlflow.tracing.enablement import set_experiment_trace_location
+from mlflow.entities.trace_location import UnityCatalog
 
 mlflow.set_tracking_uri("databricks")
-
-experiment = mlflow.get_experiment_by_name("/my-genai-experiment")
-if not experiment:
-    experiment_id = mlflow.create_experiment(name="/my-genai-experiment")
-else:
-    experiment_id = experiment.experiment_id
+os.environ["MLFLOW_TRACING_SQL_WAREHOUSE_ID"] = "<your-warehouse-id>"
 
 # Link to Unity Catalog schema — tables are created automatically
-set_experiment_trace_location(
-    location=UCSchemaLocation(catalog_name="ml_catalog", schema_name="traces"),
-    experiment_id=experiment_id,
+mlflow.set_experiment(
+    experiment_name="/my-genai-experiment",
+    trace_location=UnityCatalog(
+        catalog_name="ml_catalog",
+        schema_name="traces",
+        table_prefix="my_genai",
+    ),
 )
 ```
 
+If your schema has tables named `mlflow_experiment_trace_otel_*`, they use the older `UCSchemaLocation` format, which you can [migrate](https://learn.microsoft.com/en-us/azure/databricks/mlflow3/genai/tracing/migrate-to-uc).
+
 ### Log Traces
 
-Once linked, point your tracing destination at the UC schema and traces flow into Delta tables automatically.
+Once linked, set the experiment as active and traces flow into Delta tables automatically.
 
 ``` python
 import mlflow
-from mlflow.entities import UCSchemaLocation
 
 mlflow.set_tracking_uri("databricks")
 
-mlflow.tracing.set_destination(
-    destination=UCSchemaLocation(
-        catalog_name="ml_catalog",
-        schema_name="traces",
-    )
-)
+mlflow.set_experiment("/my-genai-experiment")
 
 @mlflow.trace
 def classify_ticket(text):
@@ -104,20 +101,22 @@ Because traces are stored in Delta tables, you can run standard SQL against them
 -- Find slow spans in the last 24 hours
 SELECT
     trace_id,
-    span_name,
-    duration_ms,
-    status_code
-FROM ml_catalog.traces.mlflow_experiment_trace_otel_spans
-WHERE start_time > current_timestamp() - INTERVAL 24 HOURS
-  AND duration_ms > 5000
+    name AS span_name,
+    (end_time_unix_nano - start_time_unix_nano) / 1000000 AS duration_ms,
+    status.code AS status_code
+FROM ml_catalog.traces.my_genai_otel_spans
+WHERE time > current_timestamp() - INTERVAL 24 HOURS
+  AND (end_time_unix_nano - start_time_unix_nano) / 1000000 > 5000
 ORDER BY duration_ms DESC;
 ```
 
+This query reads the underlying spans table, whose schema can change over time. Databricks now [recommends](https://docs.databricks.com/aws/en/mlflow3/genai/tracing/observe-with-traces/query-via-sdk#query-trace-tables-with-sql) the `my_genai_trace_unified` view instead.
+
 ::: {.callout-warning title="Limitations to Know" appearance="simple"}
--   Ingestion is limited to 100 traces/second per workspace and 100MB/second per table
+-   Ingestion is limited to 200 traces/second per workspace and 100MB/second per table
 -   UI performance may degrade beyond 2TB of stored trace data
 -   Individual trace deletion is not supported through the UI — use SQL `DELETE` statements directly on the UC tables
--   Currently in Beta with regional availability limited to `eastus`, `eastus2`, and `westeurope`
+-   Only available in [supported regions](https://learn.microsoft.com/en-us/azure/databricks/resources/feature-region-support)
 :::
 
 ::: {.callout-tip title="Pro Tip" appearance="simple"}

@@ -1,0 +1,68 @@
+---
+title: "Register an Iceberg table without copying its data"
+description: "In Beta, one statement turns an Iceberg table from another catalog into a Unity Catalog managed table. Check the eligibility rules before you drop the old entry."
+date: "TBD"
+date-format: "DD/MM/YYYY"
+categories: [Unity Catalog, iceberg, sql, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - unity-catalog
+    - iceberg
+    - migration
+    - managed-tables
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN NOT MATCHED THEN INSERT` | Beta | December 2026
+:::
+
+## Summary
+
+-   `CREATE TABLE ... WITH METADATA_PATH` turns an existing Iceberg table into a Unity Catalog managed
+    table. The data files stay where they are.
+-   Unregister does the reverse and returns the metadata location for the next catalog.
+
+## What changed
+
+An Iceberg table belongs to the one catalog that coordinates its commits. Since December 18, 2026, you
+can change that catalog without rewriting data. The source can be Snowflake, a Hive metastore,
+another Iceberg REST catalog, files in cloud storage, or, on AWS, AWS Glue.
+
+The Beta is open to a limited set of customers. A workspace admin turns on **Register Iceberg Tables
+as Unity Catalog Managed Iceberg Tables** on the **Previews** page. If it isn't listed there, contact
+your Databricks account team. Unregister has its own preview.
+
+## Try it
+
+Stop all writers, note the table's current `metadata.json` path, and remove the table from the old
+catalog without deleting its files. Then run the following statement with your own path on Databricks
+Runtime 19 or above:
+
+``` sql
+CREATE TABLE main.sales.orders
+USING ICEBERG
+WITH METADATA_PATH 'abfss://lake@mystorage.dfs.core.windows.net/sales/orders/metadata/v42.metadata.json';
+```
+
+On AWS, the path starts with `s3://`. A writable external location must cover the table's
+root folder. You need `USE PATH` on that location and `CREATE TABLE` on the target schema.
+
+## Watch for
+
+-   **Check eligibility before you drop the old entry.** Registration rejects format version 1 tables,
+    version 2 tables with delete files or merge-on-read write modes, and tables that set
+    `write.parquet.compression-codec` to anything but `zstd`, including `snappy`.
+-   **Turn off the old catalog's maintenance, and leave it off.** Unity Catalog writes new files under
+    the same root folder. The old catalog doesn't know them, so its orphan file cleanup deletes them.
+-   **`DROP TABLE` now deletes the original files** after the recovery period. To keep them, unregister
+    the table instead. Unregister is a REST call with no SQL command, and `UNDROP` can't reverse it.
+
+## References & Further Reading
+
+-   [Register and unregister Iceberg tables in Unity Catalog](https://learn.microsoft.com/en-us/azure/databricks/iceberg/register-unregister)
+-   [What is Apache Iceberg in Azure Databricks?](https://learn.microsoft.com/en-us/azure/databricks/iceberg/)
+-   [December 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/december)

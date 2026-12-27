@@ -1,0 +1,80 @@
+---
+title: "Deploy bundles without changing the code of a running job"
+description: "Set workspace.sync_mode to immutable to deploy bundle files to a read-only snapshot. Job runs that are in progress keep the files they started with."
+date: "2027-01-21"
+date-format: "DD/MM/YYYY"
+categories: [Data Engineering, Lakeflow, jobs, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - declarative-automation-bundles
+    - deployment
+    - ci-cd
+    - lakeflow-jobs
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | Public Preview | December 2026
+:::
+
+## Summary
+
+-   Set `workspace.sync_mode` to `immutable` to deploy bundle files to a read-only snapshot folder.
+-   A deployment can't change the files of a job run that is in progress.
+-   A deployment can include up to 10 MB and 1,000 files.
+
+## What changed
+
+A production deployment uploads your files over the previous deployment by default. If you deploy
+during a job run, tasks that haven't started yet can pick up the new code.
+
+Immutable deployments avoid that, and they existed earlier as the `experimental.immutable_folder`
+setting. On December 16, 2026, they entered Public Preview. The new `sync_mode` key replaces the
+experimental setting, which is now deprecated.
+
+## Try it
+
+The following `databricks.yml` turns on immutable deployments for the production target. Replace the
+host with your own.
+
+``` yaml
+bundle:
+  name: orders
+  databricks_cli_version: '>= 1.23.0'
+
+targets:
+  dev:
+    default: true
+  prod:
+    workspace:
+      host: https://<production-workspace-url>
+      sync_mode: immutable
+```
+
+Deploy with `databricks bundle deploy -t prod`. Jobs then reference notebooks and files under a
+`.snapshots/<bundle-id>/<deployment-id>` folder.
+
+The `sync_mode` key requires Databricks CLI 1.23.0 or above. Immutable deployments also require
+workspace files and the direct deployment engine. If your bundle still uses Terraform, migrate it first.
+CLI 1.20.0 and above does that on deploy, and stops the deployment if the migration fails. In those
+versions, `engine: terraform` is an error, so remove it.
+
+## Watch for
+
+**The size limit is low.** Bundle files and artifacts, such as wheels, go into one snapshot. To keep
+files that the job doesn't need out of the deployment, use `sync.exclude`.
+
+**`--force` does two things.** If someone modifies a snapshot outside the bundle, the next deployment
+fails until you run `databricks bundle deploy --force`. For a target in production mode, the same flag
+overrides the Git branch check.
+
+**Admins can still edit.** The snapshot is read-only for everyone except workspace admins.
+
+## References & Further Reading
+
+-   [Immutable deployments](https://learn.microsoft.com/en-us/azure/databricks/dev-tools/bundles/reference#immutable-folder)
+-   [Migrate to the direct deployment engine](https://learn.microsoft.com/en-us/azure/databricks/dev-tools/bundles/direct)
+-   [December 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/december)

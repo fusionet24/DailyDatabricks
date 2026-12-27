@@ -1,0 +1,244 @@
+---
+title: "Choose the window size when you query a metric view"
+description: "Metric view parameters are GA. Define a filter threshold, a rolling window size, or a comparison offset once, give it a default, and let each caller override it."
+date: "2027-01-14"
+date-format: "DD/MM/YYYY"
+categories: [Unity Catalog, sql, time-series, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - unity-catalog
+    - metric-views
+    - parameters
+    - window-measures
+    - sql
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | GA | November 2026
+:::
+
+## Summary
+
+-   Add a `parameters` block to a metric view, then pass values with `metric_view(name => value)`.
+-   An integer parameter can set the size of a `trailing` or `leading` window, or the `offset` of a comparison period.
+-   A metric view that defines parameters can't be materialized. Decide which of the two you need first.
+
+## The problem
+
+One team reads sales as a 7-day rolling total. Another wants 28 days. The two definitions
+differ by one number, and that number used to be fixed in the YAML. So you added a second
+measure, or a second metric view, and from then on every change to the base expression had to
+land in both places.
+
+Parameters move the number to the query. They entered Public Preview in June 2026 and have been
+generally available since November 13, 2026. Window measures, which cover rolling, cumulative,
+and period-over-period aggregations, went GA on October 6, 2026. The two work together: a
+caller can pass the window size in at query time.
+
+## Before you begin
+
+You need the following:
+
+-   A SQL warehouse, or compute running Databricks Runtime 18.2 or above.
+-   `USE CATALOG` on the catalog, plus `USE SCHEMA` and `CREATE TABLE` on the schema that holds
+    the metric view.
+-   `SELECT` on the source table.
+-   Permission to create a schema. This guide uses `main`.
+
+## Define the parameters
+
+Create a small table with four days of orders:
+
+``` sql
+CREATE SCHEMA IF NOT EXISTS main.metric_demo;
+
+CREATE OR REPLACE TABLE main.metric_demo.orders AS
+SELECT * FROM VALUES
+  (DATE '2026-12-01', 100),
+  (DATE '2026-12-01',  10),
+  (DATE '2026-12-02', 200),
+  (DATE '2026-12-03', 300),
+  (DATE '2026-12-03',  20),
+  (DATE '2026-12-04', 400)
+  AS t(order_date, amount);
+```
+
+The following metric view defines three parameters and uses each one in a different place: a
+window range, a window offset, and the view-level filter.
+
+``` sql
+CREATE OR REPLACE VIEW main.metric_demo.sales_metrics
+WITH METRICS
+LANGUAGE YAML
+AS $$
+version: 1.1
+source: main.metric_demo.orders
+filter: amount >= min_amount
+
+parameters:
+  - name: window_size
+    data_type: int
+    default: 3
+  - name: shift_days
+    data_type: int
+    default: -1
+  - name: min_amount
+    data_type: int
+    default: 0
+
+fields:
+  - name: order_date
+    expr: order_date
+
+measures:
+  - name: daily_sales
+    expr: SUM(amount)
+  - name: rolling_sales
+    expr: SUM(amount)
+    window:
+      - order: order_date
+        range: trailing window_size day inclusive
+        semiadditive: last
+  - name: comparison_sales
+    expr: SUM(amount)
+    window:
+      - order: order_date
+        range: current
+        offset: shift_days day
+        semiadditive: last
+$$;
+```
+
+Give every parameter a default. A caller that leaves an argument out gets the default, so
+queries that never mention a parameter have a value to use.
+
+## Query it with the defaults, then override them
+
+Without arguments, the metric view behaves like any other. The parentheses are optional:
+`sales_metrics()` and `sales_metrics` return the same result.
+
+``` sql
+SELECT
+  order_date,
+  MEASURE(daily_sales)      AS daily,
+  MEASURE(rolling_sales)    AS rolling,
+  MEASURE(comparison_sales) AS comparison
+FROM main.metric_demo.sales_metrics
+GROUP BY order_date
+ORDER BY order_date;
+```
+
+``` text
+order_date  daily  rolling  comparison
+----------  -----  -------  ----------
+2026-12-01    110      110        NULL
+2026-12-02    200      310         110
+2026-12-03    320      630         200
+2026-12-04    400      920         320
+```
+
+`rolling` covers three days, including the current one. `comparison` holds the previous day.
+December 1 has no previous day in the data, so its comparison is `NULL`.
+
+To change the window and the comparison period, call the metric view as a table-valued function
+and pass arguments by name:
+
+``` sql
+SELECT
+  order_date,
+  MEASURE(daily_sales)      AS daily,
+  MEASURE(rolling_sales)    AS rolling,
+  MEASURE(comparison_sales) AS comparison
+FROM main.metric_demo.sales_metrics(window_size => 2, shift_days => -2)
+GROUP BY order_date
+ORDER BY order_date;
+```
+
+``` text
+order_date  daily  rolling  comparison
+----------  -----  -------  ----------
+2026-12-01    110      110        NULL
+2026-12-02    200      310        NULL
+2026-12-03    320      520         110
+2026-12-04    400      720         200
+```
+
+Same definition, different window. `min_amount` was not passed, so it stayed at 0.
+
+You can also pass arguments by position, in the order the parameters are defined:
+`sales_metrics(2, -2, 50)`. Prefer names. A positional call depends on the order of the YAML
+block, and `2, -2, 50` tells the next reader nothing.
+
+## Let a dashboard viewer pick the window
+
+In an AI/BI dashboard, reference the metric view in a SQL dataset and pass a dashboard
+parameter into the argument:
+
+``` sql
+SELECT
+  order_date,
+  MEASURE(rolling_sales) AS rolling
+FROM main.metric_demo.sales_metrics(window_size => :window_size)
+GROUP BY order_date
+```
+
+Set the parameter's type to **Numeric** and **Integer**, because dashboard parameters are strings by
+default. Then add a filter widget and connect it to `window_size`. The dashboard substitutes the
+viewer's value and reruns the query. If you don't put the parameter on the dashboard, the query uses the
+default from the dashboard's **Data** tab. That default is separate from the one in the metric
+view, so set both.
+
+## Decide where a value belongs
+
+| The caller wants to change | Use |
+|---|---|
+| Which rows count, by a field the view exposes | A `WHERE` clause on the field |
+| A value inside a measure, a join, the source, or the view-level filter | A parameter |
+| The size of a rolling window, or how far back to compare | An integer parameter in `range` or `offset` |
+| Nothing, and the query must read pre-computed results | A metric view without parameters, with materialization |
+
+## Watch for
+
+**Parameters rule out materialization.** You can't materialize a metric view that defines
+parameters. If a dashboard depends on pre-computed results, keep that metric view free of
+parameters and define the flexible one separately.
+
+**Only the number is a parameter.** The unit stays literal, so `trailing window_size day` works
+and there is no way to pass `month` in place of `day`. The value must be a bare parameter name.
+`trailing window_size + 1 day` is not valid.
+
+**Put the sign in the value.** `offset: -shift_days day` is not valid either. Write
+`offset: shift_days day` and pass `-1`.
+
+**Some names are reserved.** A parameter used in a window can't share a name with a window
+keyword, such as `day`, `month`, `year`, `trailing`, `inclusive`, or `offset`. Reserved names,
+undeclared names, and types that aren't integral fail with
+[`METRIC_VIEW_INVALID_WINDOW_PARAMETER`](https://learn.microsoft.com/en-us/azure/databricks/error-messages/metric-view-invalid-window-parameter-error-class).
+
+**`trailing` excludes the current row by default.** `trailing 7 day` covers the 7 days before each
+date and leaves that date out. Add `inclusive` to count it.
+
+**Defaults cascade down the list.** If one parameter has a default, every parameter after it needs
+one too. A default can't reference another parameter or contain a subquery.
+
+**Set `semiadditive` on older compute.** The YAML reference lists it as optional only from
+Databricks Runtime 19. On 18.2, state it, as the example does.
+
+## Clean up
+
+``` sql
+DROP SCHEMA main.metric_demo CASCADE;
+```
+
+## References & Further Reading
+
+-   [Use parameters with metric views](https://learn.microsoft.com/en-us/azure/databricks/uc-semantics/metric-views/use-parameters)
+-   [Pass a window size as a parameter](https://learn.microsoft.com/en-us/azure/databricks/uc-semantics/metric-views/yaml-reference#pass-a-window-size-as-a-parameter)
+-   [Window measures](https://learn.microsoft.com/en-us/azure/databricks/uc-semantics/metric-views/advanced-techniques#window-measures)
+-   [Pass parameters to a metric view in a dashboard](https://learn.microsoft.com/en-us/azure/databricks/dashboards/manage/data-modeling/datasets#pass-parameters-to-a-metric-view)
+-   [Metric view feature availability](https://learn.microsoft.com/en-us/azure/databricks/uc-semantics/metric-views/feature-availability)
+-   [November 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/november)

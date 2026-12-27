@@ -1,0 +1,114 @@
+{
+  "slug": "ai-functions-runtime",
+  "clause": "DELETE",
+  "status": "Ends February 1, 2027",
+  "released": "November 2026",
+  "title": {
+    "eyebrow": "AI Functions",
+    "headline": [
+      "Old runtimes",
+      "lose most AI",
+      "Functions"
+    ],
+    "sub": "From February 1, 2027, most AI Functions return an error on runtimes below 17.3 LTS."
+  },
+  "slides": [
+    {
+      "kind": "points",
+      "side": [
+        "Who is",
+        "affected"
+      ],
+      "heading": "Which AI Functions need 17.3 LTS",
+      "points": [
+        {
+          "title": "These fail on older runtimes",
+          "text": "ai_query, ai_classify, ai_extract, ai_gen, ai_summarize, ai_translate, ai_mask, and similar functions.",
+          "tag": "From Feb 1"
+        },
+        {
+          "title": "These aren't affected",
+          "text": "ai_forecast, ai_top_drivers, ai_detect_anomalies, ai_predict_class, ai_predict_value, vector_search, REST API."
+        },
+        {
+          "title": "These already need 18.2",
+          "text": "ai_search, ai_enrich, and ai_prep_search.",
+          "tag": "Today"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Find the",
+        "clusters"
+      ],
+      "heading": "List old clusters that call AI Functions",
+      "lang": "sql",
+      "code": "SELECT DISTINCT c.workspace_id, cluster_name, cluster_source\nFROM system.billing.usage AS u\nJOIN (SELECT * FROM system.compute.clusters QUALIFY\n  row_number() OVER (PARTITION BY workspace_id, cluster_id\n  ORDER BY change_time DESC) = 1) AS c\n  ON  u.workspace_id = c.workspace_id\n  AND u.usage_metadata.cluster_id = c.cluster_id\nWHERE u.usage_date >= current_date() - INTERVAL 30 DAYS\n  AND (u.billing_origin_product = 'AI_FUNCTIONS'\n    OR u.product_features.model_serving.offering_type\n      = 'BATCH_INFERENCE')\n  AND c.dbr_version RLIKE '^([0-9]|1[0-6]|17[.][0-2])[.]';",
+      "highlight": [
+        9,
+        12
+      ]
+    },
+    {
+      "kind": "table",
+      "side": [
+        "Pick a",
+        "runtime"
+      ],
+      "heading": "17.3 LTS is only the minimum",
+      "columns": [
+        "runtime",
+        "AI Functions from February 1, 2027"
+      ],
+      "rows": [
+        [
+          "below 17.3",
+          "ai_query and most others return an error"
+        ],
+        [
+          "17.3 LTS",
+          "the new minimum"
+        ],
+        [
+          "18.2 or above",
+          "what Databricks recommends"
+        ]
+      ],
+      "highlight": [
+        2
+      ],
+      "note": "Where cluster_source is JOB, change the runtime in the job definition."
+    },
+    {
+      "kind": "points",
+      "side": [
+        "Query",
+        "gaps"
+      ],
+      "heading": "An empty result doesn't clear you",
+      "points": [
+        {
+          "title": "Some usage might not match",
+          "text": "ai_classify and ai_extract can be missing. So can a job that runs quarterly."
+        },
+        {
+          "title": "It covers one region",
+          "text": "system.compute.clusters is regional. Run the query once in each region you use."
+        },
+        {
+          "title": "ai_decide needs a second fix",
+          "text": "Its version 1.0 syntax also loses support on February 1, 2027."
+        }
+      ],
+      "note": "Run it as an account admin, or as a user with access to both system tables."
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Search your repos for",
+      "ai_ calls this week"
+    ]
+  }
+}

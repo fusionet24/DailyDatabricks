@@ -1,0 +1,136 @@
+{
+  "slug": "ai-top-drivers",
+  "clause": "INSERT",
+  "status": "GA",
+  "released": "December 2026",
+  "title": {
+    "eyebrow": "AI Functions",
+    "headline": [
+      "Find the store",
+      "behind the",
+      "revenue drop"
+    ],
+    "sub": "ai_top_drivers compares two groups of rows and ranks the segments behind the change, in one query.",
+    "pill": "ORDER BY ABS(change) DESC"
+  },
+  "slides": [
+    {
+      "kind": "table",
+      "side": [
+        "Sample",
+        "sales"
+      ],
+      "heading": "Revenue fell 440. One segment lost 450",
+      "columns": [
+        "store, channel",
+        "Nov 23",
+        "Nov 30",
+        "change"
+      ],
+      "rows": [
+        [
+          "101, web",
+          "400",
+          "410",
+          "+10"
+        ],
+        [
+          "101, app",
+          "300",
+          "310",
+          "+10"
+        ],
+        [
+          "205, web",
+          "500",
+          "490",
+          "-10"
+        ],
+        [
+          "205, app",
+          "600",
+          "150",
+          "-450"
+        ],
+        [
+          "Total",
+          "1,800",
+          "1,360",
+          "-440"
+        ]
+      ],
+      "highlight": [
+        3
+      ],
+      "note": "By hand, that's one GROUP BY per dimension, then more per combination."
+    },
+    {
+      "kind": "code",
+      "side": [
+        "One",
+        "call"
+      ],
+      "heading": "Label the test week, then call it",
+      "lang": "sql",
+      "code": "WITH labeled AS (\n  SELECT CAST(store_id AS STRING) AS store_id, channel,\n    revenue, week_start = DATE '2026-11-30' AS is_test\n  FROM sales\n)\nSELECT * FROM ai_top_drivers(\n  input      => TABLE(labeled),\n  metric     => 'revenue',\n  is_test    => 'is_test',\n  dimensions => ARRAY('store_id', 'channel')\n)\nORDER BY ABS(change) DESC;",
+      "highlight": [
+        3,
+        8,
+        10
+      ]
+    },
+    {
+      "kind": "compare",
+      "side": [
+        "Numeric",
+        "IDs"
+      ],
+      "heading": "Uncast IDs can come back as ranges",
+      "lang": "sql",
+      "left": {
+        "label": "Number",
+        "code": "SELECT zip_code, revenue, is_test\nFROM orders;",
+        "caption": "A ZIP code can come back as \"high (>10044)\""
+      },
+      "right": {
+        "label": "String",
+        "code": "SELECT CAST(zip_code AS STRING) AS zip_code,\n  revenue, is_test\nFROM orders;",
+        "caption": "Segments use the exact ZIP code"
+      },
+      "note": "High-cardinality numeric columns are grouped into ranges."
+    },
+    {
+      "kind": "points",
+      "side": [
+        "Before",
+        "you run"
+      ],
+      "heading": "What it hides and what it needs",
+      "points": [
+        {
+          "title": "Segments under 5% of the rows are hidden",
+          "text": "That is the default. Lower min_support to see them."
+        },
+        {
+          "title": "A NULL metric or is_test drops the row",
+          "text": "If a missing metric means zero, replace it with coalesce first."
+        },
+        {
+          "title": "It needs Photon",
+          "text": "Use Databricks Runtime 16.1 or above, or a pro or serverless SQL warehouse."
+        },
+        {
+          "title": "Some workspaces need an admin",
+          "text": "A workspace admin turns on Predictive AI Functions on the Previews page."
+        }
+      ]
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Rank last week's drop",
+      "with IDs as strings"
+    ],
+    "code": "CAST(store_id AS STRING) AS store_id"
+  }
+}

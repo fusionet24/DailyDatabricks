@@ -1,0 +1,118 @@
+{
+  "slug": "opensharing-tokens",
+  "clause": "DELETE",
+  "status": "Ends February 25, 2027",
+  "released": "November 2026",
+  "title": {
+    "eyebrow": "Unity Catalog",
+    "headline": [
+      "Old sharing",
+      "tokens expire",
+      "by February 25"
+    ],
+    "sub": "These are OpenSharing (formerly Delta Sharing) bearer tokens issued before February 25, 2026.",
+    "pill": "WHERE created < DATE '2026-02-25'"
+  },
+  "slides": [
+    {
+      "kind": "table",
+      "side": [
+        "Which",
+        "tokens"
+      ],
+      "heading": "No expiration no longer means forever",
+      "columns": [
+        "Issued",
+        "Expiration set",
+        "Stops working"
+      ],
+      "rows": [
+        [
+          "Before Feb 25, 2026",
+          "None",
+          "Feb 25, 2027"
+        ],
+        [
+          "Before Feb 25, 2026",
+          "After Feb 25, 2027",
+          "Feb 25, 2027"
+        ],
+        [
+          "Before Feb 25, 2026",
+          "Before Feb 25, 2027",
+          "On its own date"
+        ],
+        [
+          "Feb 25, 2026 or later",
+          "One year at most",
+          "On its own date"
+        ]
+      ],
+      "highlight": [
+        0,
+        1
+      ]
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Find",
+        "them"
+      ],
+      "heading": "List the tokens that need rotation",
+      "lang": "sql",
+      "code": "SELECT\n  recipient_name,\n  recipient_token_id,\n  created,\n  expiration_time\nFROM system.information_schema.recipient_tokens\nWHERE created < DATE '2026-02-25'\nORDER BY expiration_time;",
+      "highlight": [
+        7
+      ],
+      "note": "Without the USE RECIPIENT privilege, you see only the recipients that you own."
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Your",
+        "part"
+      ],
+      "heading": "Rotate with a 7-day overlap",
+      "lang": "bash",
+      "code": "# The old token keeps working for 604800 seconds (7 days)\ndatabricks recipients rotate-token acme_corp 604800",
+      "highlight": [
+        2
+      ],
+      "chips": [
+        "Run as recipient owner",
+        "Send the new link securely"
+      ],
+      "note": "You get one rotation at a time. Until the old token expires, rotating again returns an error."
+    },
+    {
+      "kind": "points",
+      "side": [
+        "Their",
+        "part"
+      ],
+      "heading": "What can break for the recipient",
+      "points": [
+        {
+          "title": "The host name changes in most regions",
+          "text": "Recipients with an allowlist must add the new host before they switch."
+        },
+        {
+          "title": "Provider objects need the REST API",
+          "text": "Recipients on Databricks send a PATCH request. ALTER PROVIDER, the CLI, and Catalog Explorer can't do it."
+        },
+        {
+          "title": "Dropping the provider breaks its catalogs",
+          "text": "Tell the recipient to update the provider object, not to recreate it."
+        }
+      ]
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Warn the recipient,",
+      "then rotate the token"
+    ],
+    "code": "databricks recipients rotate-token acme_corp 604800"
+  }
+}

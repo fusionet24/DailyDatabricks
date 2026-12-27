@@ -1,0 +1,79 @@
+---
+title: "Keep system table history past 13 months"
+description: "Account admins can set one retention period, from 30 to 3,650 days, for supported system tables. Raise it before rows age out, because an increase doesn't restore deleted data."
+date: "TBD"
+date-format: "DD/MM/YYYY"
+categories: [Observability, governance, cost, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - system-tables
+    - retention
+    - governance
+    - account-admin
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | GA | November 2026
+:::
+
+## Summary
+
+-   One account-wide setting controls how long supported system tables keep their data: 30 to 3,650 days.
+-   The default is 395 days, and those are free. Longer retention incurs Databricks storage charges.
+-   An increase doesn't backfill. Data that has already expired stays gone.
+
+## What changed
+
+Most system tables drop records after 395 days. If an auditor asks about a permission change from two
+years ago, `system.access.audit` has no answer unless you copied the rows somewhere yourself.
+
+Configurable retention entered Beta in September 2026 and has been generally available since
+November 18, 2026. An account admin sets one number, and it applies to every supported table in the
+account.
+
+## Try it
+
+The following calls read the current retention period, then set it to 1,095 days (three years). You
+need an account admin token. The console URL is `https://accounts.azuredatabricks.net` on Azure and
+`https://accounts.cloud.databricks.com` on AWS.
+
+``` bash
+export ACCOUNT_CONSOLE_URL="https://accounts.azuredatabricks.net"
+export ACCOUNT_ID="<account-id>"
+export TOKEN="<account-admin-token>"
+
+curl --request GET \
+  --header "Content-Type: application/json" \
+  --header "Authorization: Bearer $TOKEN" \
+  "$ACCOUNT_CONSOLE_URL/api/2.1/accounts/$ACCOUNT_ID/settings/st_retention"
+
+curl --request PATCH \
+  --header "Content-Type: application/json" \
+  --header "Authorization: Bearer $TOKEN" \
+  --data '{"integer_val": {"value": 1095}, "name": "st_retention"}' \
+  "$ACCOUNT_CONSOLE_URL/api/2.1/accounts/$ACCOUNT_ID/settings/st_retention"
+```
+
+To do the same in the account console, go to **Settings > Account settings** and edit
+**System Tables data retention (days)**.
+
+## Watch for
+
+-   **A lower value deletes history.** Databricks waits seven days before it applies a decrease. After
+    that, older records are permanently deleted. A period below 395 days doesn't reduce your storage
+    costs.
+-   **The setting is all or nothing.** You can't keep audit logs for seven years and query history for
+    one. If you need that, copy the table you care about into your own catalog.
+-   **Some tables ignore it.** Tables with indefinite retention, such as `system.billing.usage`, are
+    unaffected. So are the `data_classification`, `data_quality_monitoring`, `lakebase`, and
+    `telemetry` schemas. Lakebase tables keep 7 days and telemetry tables keep 30, whatever you set.
+
+## References & Further Reading
+
+-   [Configure system table data retention](https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/#configure-system-table-data-retention)
+-   [Which system tables are available, with retention per table](https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/#which-system-tables-are-available)
+-   [November 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/november)

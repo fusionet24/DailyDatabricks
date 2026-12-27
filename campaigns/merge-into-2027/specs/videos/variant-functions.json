@@ -1,0 +1,97 @@
+{
+  "slug": "variant-functions",
+  "clause": "INSERT",
+  "status": "GA",
+  "released": "November 2026",
+  "title": {
+    "eyebrow": "Databricks SQL",
+    "headline": [
+      "Edit one field",
+      "in a VARIANT"
+    ],
+    "sub": "SQL functions now edit a document by path, but one NULL can erase it.",
+    "pill": "variant_set(doc, '$.status', 'paid')",
+    "seconds": 4
+  },
+  "slides": [
+    {
+      "kind": "points",
+      "side": [
+        "The old",
+        "detour"
+      ],
+      "heading": "Reads took one step. Edits took three",
+      "seconds": 6,
+      "points": [
+        {
+          "title": "Read a field",
+          "text": "doc:status",
+          "tag": "1 step"
+        },
+        {
+          "title": "Change a field",
+          "text": "Convert to a string, edit, convert back.",
+          "tag": "3 steps"
+        }
+      ]
+    },
+    {
+      "kind": "visual",
+      "side": [
+        "Edit",
+        "by path"
+      ],
+      "heading": "Four functions, one document",
+      "visual": "VariantEdits",
+      "seconds": 9
+    },
+    {
+      "kind": "compare",
+      "side": [
+        "Two",
+        "nulls"
+      ],
+      "heading": "One SQL NULL replaces the document",
+      "lang": "sql",
+      "seconds": 8,
+      "left": {
+        "label": "SQL NULL",
+        "code": "SELECT variant_set(doc, '$.coupon', NULL)\nFROM orders;",
+        "caption": "Returns NULL in place of the document"
+      },
+      "right": {
+        "label": "JSON null",
+        "code": "SELECT variant_set(doc, '$.coupon', parse_json('null'))\nFROM orders;",
+        "caption": "Stores a null in the field"
+      }
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Guard",
+        "the write"
+      ],
+      "heading": "Update only the rows that fit",
+      "lang": "sql",
+      "seconds": 9,
+      "code": "UPDATE orders\nSET doc = try_variant_set(doc, '$.meta.region', 'eu')\nWHERE try_variant_set(doc, '$.meta.region', 'eu')\n  IS NOT NULL;",
+      "highlight": [
+        3,
+        4
+      ],
+      "chips": [
+        "SQL warehouse",
+        "or DBR 19 and above"
+      ],
+      "note": "Without the WHERE, a failed call writes NULL over the document."
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Preview each edit",
+      "with a SELECT first"
+    ],
+    "code": "SELECT variant_set(doc, '$.status', 'paid') FROM orders;",
+    "seconds": 4
+  }
+}

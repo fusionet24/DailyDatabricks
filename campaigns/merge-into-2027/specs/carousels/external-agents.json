@@ -1,0 +1,119 @@
+{
+  "slug": "external-agents",
+  "clause": "UPDATE",
+  "status": "GA",
+  "released": "October 2026",
+  "title": {
+    "eyebrow": "MCP and OAuth",
+    "headline": [
+      "Skip the OAuth",
+      "app for Claude",
+      "and ChatGPT"
+    ],
+    "sub": "Five AI agents can sign in to Databricks MCP servers with a default client ID and no client secret.",
+    "pill": "claude mcp add"
+  },
+  "slides": [
+    {
+      "kind": "points",
+      "side": [
+        "Before",
+        "and now"
+      ],
+      "heading": "The client ID already exists",
+      "points": [
+        {
+          "title": "An account admin set up a custom app",
+          "text": "They set the agent's exact redirect URL and the ai-gateway scope, then gave you the generated ID.",
+          "tag": "Before"
+        },
+        {
+          "title": "You enter a documented URL",
+          "text": "That URL is the client ID. You sign in with your Databricks account.",
+          "tag": "Now"
+        },
+        {
+          "title": "Five agents have one",
+          "text": "ChatGPT, Codex, Claude, Claude Code, and Cursor."
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Try it",
+        "in bash"
+      ],
+      "heading": "Add Genie One to Claude Code",
+      "lang": "bash",
+      "code": "HOST=\"<workspace-hostname>\"\nORG=\"<workspace-id>\"\nMCP=\"ai-gateway/mcp-services/system.ai.genie_one_mcp\"\n\nclaude mcp add --transport http --scope user \\\n  --client-id \\\n  https://claude.ai/oauth/claude-code-client-metadata \\\n  --callback-port 3118 \"databricks-genie\" \\\n  \"https://$HOST/$MCP?o=$ORG\"",
+      "highlight": [
+        7
+      ],
+      "note": "Then open Claude Code, enter /mcp, and sign in to databricks-genie."
+    },
+    {
+      "kind": "points",
+      "side": [
+        "Right ID,",
+        "right URL"
+      ],
+      "heading": "Use your agent's ID and the new URL",
+      "points": [
+        {
+          "title": "Each agent has its own client ID",
+          "text": "Claude Code and Claude on the web use different ones."
+        },
+        {
+          "title": "The Beta Genie One URL is dead",
+          "text": "/api/2.0/mcp/genie reached end of life on November 30, 2026. Genie Agent URLs aren't affected."
+        },
+        {
+          "title": "An account admin can turn off all five",
+          "text": "That breaks existing connections. By default, the apps are on."
+        }
+      ]
+    },
+    {
+      "kind": "table",
+      "side": [
+        "Access",
+        "check"
+      ],
+      "heading": "Signing in doesn't grant access",
+      "columns": [
+        "you need",
+        "on"
+      ],
+      "rows": [
+        [
+          "EXECUTE",
+          "system.ai.genie_one_mcp"
+        ],
+        [
+          "USE SCHEMA",
+          "system.ai"
+        ],
+        [
+          "USE CATALOG",
+          "system"
+        ],
+        [
+          "Assignment",
+          "the workspace"
+        ]
+      ],
+      "highlight": [
+        0
+      ],
+      "note": "To call the Genie One server, you need all four."
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Copy your client ID",
+      "and check EXECUTE"
+    ],
+    "code": "system.ai.genie_one_mcp"
+  }
+}

@@ -1,0 +1,77 @@
+---
+title: "Expect Standard access mode on new jobs compute"
+description: "New jobs compute created in the UI defaults to Auto access mode, which usually means Standard. R, RDD, and spark-submit workloads still need Dedicated."
+date: "2027-01-03"
+date-format: "DD/MM/YYYY"
+categories: [Data Engineering, Lakeflow, jobs, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - lakeflow-jobs
+    - jobs-compute
+    - access-mode
+    - standard-compute
+    - tips
+draft: false
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | GA | November 2026
+:::
+
+## Summary
+
+-   When you create jobs compute in the UI, the access mode defaults to **Auto** instead of **Dedicated**.
+-   Auto means **Standard**, unless you select a machine learning runtime, a GPU instance type, or a Databricks Runtime version lower than 14.3.
+-   Existing jobs keep their setting. A cluster policy that enforces another access mode still wins.
+
+## What changed
+
+Until November 2026, new jobs compute started out as Dedicated, the mode with wider language and API
+support. The default changed to Auto on November 9, 2026. For workspaces with the compliance
+security profile, the change was scheduled for December 2026.
+
+Databricks recommends Standard for jobs, but some workloads aren't compatible with it.
+
+## Try it
+
+The following query counts the job clusters recorded since the change, by access mode and runtime. The
+table covers the workspaces in the region that you query from. It stores Standard as `USER_ISOLATION`
+and Dedicated as `SINGLE_USER`. Account admins can query it by default.
+
+``` sql
+SELECT
+  CASE data_security_mode
+    WHEN 'USER_ISOLATION' THEN 'Standard'
+    WHEN 'SINGLE_USER'    THEN 'Dedicated'
+    ELSE data_security_mode
+  END                        AS access_mode,
+  dbr_version,
+  count(DISTINCT cluster_id) AS job_clusters
+FROM system.compute.clusters
+WHERE cluster_source = 'JOB'
+  AND change_date >= DATE '2026-11-09'
+GROUP BY ALL
+ORDER BY job_clusters DESC;
+```
+
+## Watch for
+
+**Auto doesn't look at your code.** It considers the runtime and the instance type. Standard doesn't
+support R, RDD APIs, Hive UDFs, or spark-submit tasks, so a new R job on a current runtime gets
+compute that can't run it. Set the job's cluster to **Dedicated**.
+
+**Threads in `foreachBatch` can fail silently.** On Standard, Python `foreachBatch` doesn't support
+`ThreadPoolExecutor` or other multi-threaded execution. The docs warn that it might raise no error and
+still corrupt data. Check this before you recreate a streaming job.
+
+**The new default applies to the UI.** In bundles and API calls, set `data_security_mode` explicitly,
+for example to `DATA_SECURITY_MODE_STANDARD` or `DATA_SECURITY_MODE_DEDICATED`.
+
+## References & Further Reading
+
+-   [Use standard access mode for jobs](https://learn.microsoft.com/en-us/azure/databricks/jobs/run-classic-jobs)
+-   [Standard compute requirements and limitations](https://learn.microsoft.com/en-us/azure/databricks/compute/standard-limitations)
+-   [Compute system tables reference](https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/compute)
+-   [November 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/november)

@@ -1,0 +1,77 @@
+---
+title: "Connect AI agents without registering an OAuth app"
+description: "ChatGPT, Codex, Claude, Claude Code, and Cursor can sign in to Databricks MCP servers with default OAuth client IDs. No account admin has to create an app first."
+date: "2027-01-17"
+date-format: "DD/MM/YYYY"
+categories: [AI, Identity, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - mcp
+    - oauth
+    - ai-agents
+    - claude-code
+    - genie
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | GA | October 2026
+:::
+
+## Summary
+
+-   Databricks ships default OAuth client IDs for ChatGPT, Codex, Claude, Claude Code, and Cursor.
+-   You use them to connect those agents to Databricks Model Context Protocol (MCP) servers, including Genie One.
+-   They need no client secret, and they are on by default for the account.
+
+## What changed
+
+Databricks MCP endpoints [don't support dynamic client registration](https://learn.microsoft.com/en-us/azure/databricks/ai-gateway/coding-agent-mcp-skills),
+so an agent has to arrive with a client ID that Databricks already knows. With a custom OAuth
+app, an account admin sets the agent's exact redirect URL and the `ai-gateway` scope, and gives you
+the generated ID.
+
+As of October 27, 2026, the default client IDs are generally available. You enter a documented URL as
+the client ID and sign in with your Databricks account.
+
+## Try it
+
+The following command adds the Genie One MCP server to Claude Code with the default client ID. Replace
+the workspace hostname and workspace ID.
+
+``` bash
+claude mcp add --transport http --scope user \
+  --client-id https://claude.ai/oauth/claude-code-client-metadata --callback-port 3118 \
+  databricks-genie \
+  "https://<workspace-hostname>/ai-gateway/mcp-services/system.ai.genie_one_mcp?o=<workspace-id>"
+```
+
+Open Claude Code, enter `/mcp`, and sign in to `databricks-genie`.
+
+## Watch for
+
+**Each agent has its own client ID.** Claude Code and Claude on the web use different ones, and so do
+Codex and ChatGPT. Copy yours from the
+[table of client IDs](https://learn.microsoft.com/en-us/azure/databricks/partner-connect/ai-agents#default-oauth-apps).
+
+**Signing in doesn't grant access.** To call the Genie One server, you need `EXECUTE` on
+`system.ai.genie_one_mcp`, `USE CATALOG` on `system`, `USE SCHEMA` on `system.ai`, and assignment to
+the workspace.
+
+**One switch controls all of them.** An account admin can turn off **AI assistant OAuth Apps** on the
+account console **Previews** page. That breaks existing connections from these agents.
+
+**The old Genie One URL is dead.** The Beta endpoint, `/api/2.0/mcp/genie`, reached end of life on
+November 30, 2026. Use the URL in the preceding command. Genie Agent URLs, which add an agent ID to
+that path, aren't affected.
+
+## References & Further Reading
+
+-   [Connect to AI agent partners: default OAuth client IDs](https://learn.microsoft.com/en-us/azure/databricks/partner-connect/ai-agents)
+-   [Add MCP tools to Claude Code](https://learn.microsoft.com/en-us/azure/databricks/ai-gateway/coding-agent-claude)
+-   [Genie One MCP server](https://learn.microsoft.com/en-us/azure/databricks/agents/mcp-tools/genie-mcp)
+-   [Enable or disable partner OAuth applications](https://learn.microsoft.com/en-us/azure/databricks/integrations/enable-disable-oauth)
+-   [October 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/october)

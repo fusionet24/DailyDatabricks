@@ -1,0 +1,91 @@
+---
+title: "Commit Iceberg and Delta tables in one transaction"
+description: "Transactions are GA on Unity Catalog managed Iceberg tables. One BEGIN ATOMIC block can write to Iceberg and Delta tables, and all of it commits or none of it does."
+date: "2027-01-24"
+date-format: "DD/MM/YYYY"
+categories: [Unity Catalog, transactions, iceberg, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - unity-catalog
+    - iceberg
+    - transactions
+    - catalog-commits
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | GA | October 2026
+:::
+
+## Summary
+
+-   A transaction can write to Unity Catalog managed Iceberg tables, managed Delta tables, or both.
+-   Every table you write to needs catalog commits, whatever its format.
+
+## What changed
+
+In July 2026, transactions became generally available for managed Delta tables. Writes to managed
+Iceberg tables stayed in Private Preview. Outside that preview, a job that loaded an Iceberg table
+and logged to a Delta table made two separate commits.
+
+Since October 14, 2026, managed Iceberg tables are covered too, with the same syntax. `BEGIN ATOMIC`
+runs on SQL warehouses, serverless compute, and Databricks Runtime 18.0 or above. For modes and
+limits, see [Make multi-table writes all-or-nothing](Transactions.qmd).
+
+## Try it
+
+The following statements load an Iceberg table and a Delta audit table in one commit. A negative
+amount would cancel both writes. To create a managed Iceberg table, you need a workspace with
+serverless compute enabled, in a
+[region that supports predictive optimization](https://learn.microsoft.com/en-us/azure/databricks/iceberg/#managed-iceberg-table-limitations).
+
+``` sql
+CREATE SCHEMA IF NOT EXISTS main.iceberg_txn_demo;
+
+CREATE TABLE main.iceberg_txn_demo.orders (
+  order_id BIGINT,
+  amount   DECIMAL(10, 2)
+)
+USING ICEBERG
+TBLPROPERTIES ('delta.feature.catalogManaged' = 'supported');
+
+CREATE TABLE main.iceberg_txn_demo.order_audit (
+  order_id  BIGINT,
+  loaded_at TIMESTAMP
+)
+TBLPROPERTIES ('delta.feature.catalogManaged' = 'supported');
+
+BEGIN ATOMIC
+  INSERT INTO main.iceberg_txn_demo.orders VALUES (1, 250.00), (2, 99.00);
+
+  INSERT INTO main.iceberg_txn_demo.order_audit
+    SELECT order_id, current_timestamp() FROM main.iceberg_txn_demo.orders;
+
+  IF (SELECT count(*) FROM main.iceberg_txn_demo.orders WHERE amount < 0) > 0 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Negative order amount';
+  END IF;
+END;
+```
+
+## Watch for
+
+-   **Iceberg tables have no `CHECK` constraints.** On Databricks, constraints require Delta Lake. Put
+    the rule in the transaction with `IF` and `SIGNAL`, as in the example.
+-   **Version 2 tables conflict more often.** Row-level conflict detection needs deletion vectors, and
+    Iceberg has those from format version 3. Outside Lakeflow pipelines, the default is 2, so two
+    transactions that update different rows in one file can conflict. To avoid that, create the table
+    with `'format-version' = 3`, which requires Databricks Runtime 18 LTS or above.
+-   **The property keeps its `delta.` prefix.** Most Iceberg table properties start with `iceberg.`, but
+    the docs give only `delta.feature.catalogManaged` for catalog commits. To check it, run
+    `DESCRIBE DETAIL` and look for `catalogManaged` in `tableFeatures`.
+
+## References & Further Reading
+
+-   [Transactions](https://learn.microsoft.com/en-us/azure/databricks/transactions/)
+-   [Catalog commits](https://learn.microsoft.com/en-us/azure/databricks/tables/features/catalog-commits)
+-   [Managed tables with Apache Iceberg v3](https://learn.microsoft.com/en-us/azure/databricks/iceberg/iceberg-v3)
+-   [Row-level concurrency](https://learn.microsoft.com/en-us/azure/databricks/optimizations/isolation/row-level-concurrency)
+-   [October 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/october)

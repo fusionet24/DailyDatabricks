@@ -1,0 +1,93 @@
+{
+  "slug": "state-repartitioning",
+  "clause": "UPDATE",
+  "status": "GA",
+  "released": "October 2026",
+  "title": {
+    "eyebrow": "Structured Streaming",
+    "headline": [
+      "New partition",
+      "count, same",
+      "checkpoint"
+    ],
+    "sub": "Change a stateful query's partition count with one setting and a restart. Its state is kept.",
+    "pill": "spark.sql.streaming.stateStore.partitions",
+    "seconds": 4
+  },
+  "slides": [
+    {
+      "kind": "points",
+      "side": [
+        "Stuck"
+      ],
+      "heading": "A checkpoint locked the partition count",
+      "seconds": 7,
+      "points": [
+        {
+          "title": "Set spark.sql.shuffle.partitions",
+          "text": "Ignored if a checkpoint exists.",
+          "tag": "no effect"
+        },
+        {
+          "title": "Start a new checkpoint",
+          "text": "The new count applies.",
+          "tag": "state lost"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Restart"
+      ],
+      "heading": "Stop, set the new count, restart",
+      "seconds": 8,
+      "lang": "python",
+      "code": "query.stop()  # started with 200 partitions\n\nspark.conf.set(\n    \"spark.sql.streaming.stateStore.partitions\", \"100\"\n)\n\n# Your query, same checkpointLocation\nquery = start_query()",
+      "highlight": [
+        4
+      ],
+      "chips": [
+        "DBR 18 LTS and above",
+        "RocksDB state store"
+      ]
+    },
+    {
+      "kind": "visual",
+      "side": [
+        "State",
+        "moves"
+      ],
+      "heading": "Same state, fewer partitions",
+      "visual": "StateRepartition",
+      "seconds": 8
+    },
+    {
+      "kind": "points",
+      "side": [
+        "The pause"
+      ],
+      "heading": "Large state, longer pause",
+      "seconds": 7,
+      "points": [
+        {
+          "title": "Processing pauses while state moves",
+          "text": "controlBatch.REPARTITION in durationMs shows how long."
+        },
+        {
+          "title": "Serverless notebooks and jobs",
+          "text": "You can't set the property there.",
+          "tag": "blocked"
+        }
+      ]
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Resize a test stream",
+      "and time the pause"
+    ],
+    "code": "controlBatch.REPARTITION",
+    "seconds": 4
+  }
+}

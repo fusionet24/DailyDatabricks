@@ -1,0 +1,74 @@
+---
+title: "Rotate legacy OpenSharing tokens before February 25, 2027"
+description: "Open recipient tokens issued before February 25, 2026 stop working on February 25, 2027 at the latest. Find them with one query, then rotate them with the recipient."
+date: "2027-01-26"
+date-format: "DD/MM/YYYY"
+categories: [Unity Catalog, governance, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - unity-catalog
+    - opensharing
+    - delta-sharing
+    - tokens
+    - governance
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN DELETE` | Ends February 25, 2027 | November 2026
+:::
+
+## Summary
+
+-   OpenSharing (formerly Delta Sharing) bearer tokens issued before February 25, 2026 expire no later
+    than February 25, 2027.
+-   Only the provider can rotate a token, and the recipient has to install the new one.
+-   In most regions, rotated tokens use a new host name, so the recipient's firewall may need a change
+    too.
+
+## What changed
+
+Open recipients could get tokens with long lifetimes, or with no expiration at all. Databricks is
+ending those. The cutoff was December 8, 2026. A release note on November 24 moved it to February 25,
+2027. A token with an earlier expiration date still expires on that date.
+
+Tokens issued on or after February 25, 2026 last one year at most.
+
+## What to do
+
+As the data provider, list the open recipient tokens issued before February 25, 2026:
+
+``` sql
+SELECT recipient_name, recipient_token_id, created, expiration_time
+FROM system.information_schema.recipient_tokens
+WHERE created < DATE '2026-02-25'
+ORDER BY expiration_time;
+```
+
+The query returns only recipients that you have permission to interact with. To see all of them, you
+need the `USE RECIPIENT` privilege. Otherwise, you see only the recipients that you own.
+
+To rotate a token, the owner of the recipient runs
+`databricks recipients rotate-token <recipient-name> 604800`. The old token keeps working for that
+many seconds, here 7 days. Then send the recipient the new activation link over a secure channel.
+
+## Watch for
+
+-   **You get one rotation at a time.** A recipient has at most two tokens. Until the old one expires,
+    rotating again returns an error.
+-   **Recipients on Databricks need the REST API.** If the recipient imported the credential as a
+    provider object, they update it with a `PATCH` request to the REST API. `ALTER PROVIDER`, the CLI,
+    and Catalog Explorer don't support it. Dropping and recreating the provider breaks its catalogs.
+-   **The host name changes.** In most regions, the new URL starts with the recipient ID. A recipient
+    that allowlists the old regional host must add the new one before switching.
+
+## References & Further Reading
+
+-   [Changes to OpenSharing open recipient tokens](https://learn.microsoft.com/en-us/azure/databricks/release-notes/whats-coming#changes-to-open-delta-sharing-recipient-tokens)
+-   [Rotate a recipient's token](https://learn.microsoft.com/en-us/azure/databricks/opensharing/create-recipient-token#rotate-token)
+-   [Rotate credentials for open recipients](https://learn.microsoft.com/en-us/azure/databricks/opensharing/manage-provider#rotate-credentials)
+-   [`RECIPIENT_TOKENS`](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/information-schema/recipient_tokens)
+-   [November 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/november)

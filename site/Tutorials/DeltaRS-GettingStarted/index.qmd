@@ -2,7 +2,8 @@
 title: "Getting Started with Delta-RS: Delta Lake Without Spark"
 subtitle: "Read, write, and manage Delta tables using the deltalake Python library"
 description: "Learn how to use the delta-rs (deltalake) Python library to work with Delta tables without Spark."
-date-modified: "11/02/2026"
+date: "2026-02-11"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [Delta Lake, delta-rs, Python, Tutorials]
 toc: true
@@ -41,7 +42,7 @@ All code in this tutorial is rendered against a Databricks workspace before publ
 
 ## What is Delta-RS?
 
-[Delta-RS](https://github.com/delta-io/delta-rs) is a native Rust implementation of the Delta Lake protocol. The `deltalake` Python package provides bindings to this Rust core, giving you full Delta Lake capabilities without Apache Spark or a JVM.
+[Delta-RS](https://github.com/delta-io/delta-rs) is a native Rust implementation of the Delta Lake protocol. The `deltalake` Python package provides bindings to this Rust core, giving you most Delta Lake capabilities without Apache Spark or a JVM.
 
 Key characteristics:
 
@@ -49,7 +50,7 @@ Key characteristics:
 -   **Python bindings** — `pip install deltalake` and you're ready
 -   **No JVM dependency** — No Spark, no Java, no heavy runtime
 -   **Arrow-native** — Built on Apache Arrow for zero-copy interop with pandas, Polars, and other Arrow-based tools
--   **Full Delta protocol** — Reads, writes, merges, time travel, optimize, vacuum
+-   **Broad Delta protocol support** — Reads, writes, merges, time travel, optimize, vacuum
 
 ## When Would You Use Delta-RS?
 
@@ -80,14 +81,18 @@ The Bakehouse dataset is a sample dataset available in Unity Catalog under `samp
 In your Databricks workspace, navigate to the **Catalog Explorer** and look under `samples` > `bakehouse`. If you don't see it, your workspace administrator may need to enable sample datasets.
 :::
 
-Let's extract a small subset to work with. We'll take 1,000 rows from `sales_transactions` and write them to a temporary path as a Delta table using Spark — this is the **only** Spark operation in the entire tutorial.
+Let's extract a small subset to work with. We'll take 1,000 rows from `sales_transactions` using Spark — this is the **only** Spark operation in the entire tutorial — and write them to a temporary local path as a Delta table.
 
 ```{python}
+from deltalake import write_deltalake
+
 # Extract a small subset using Spark (the only Spark operation in this tutorial)
 DELTA_PATH = "/tmp/deltars_tutorial/sales"
 
 df = spark.table("samples.bakehouse.sales_transactions").limit(1000)
-df.write.format("delta").mode("overwrite").save(DELTA_PATH)
+
+# Spark can't write to the driver's local disk, so delta-rs writes the table
+write_deltalake(DELTA_PATH, df.toArrow(), mode="overwrite")
 
 print(f"Wrote {df.count()} rows to {DELTA_PATH}")
 df.printSchema()
@@ -102,15 +107,15 @@ from deltalake import DeltaTable
 
 dt = DeltaTable(DELTA_PATH)
 
-# Read as a pandas DataFrame
-pdf = dt.to_pandas()
+# Read as a pandas DataFrame (the default pyarrow engine is deprecated)
+pdf = dt.to_pandas(engine="datafusion")
 print(f"Rows: {len(pdf)}, Columns: {list(pdf.columns)}")
 pdf.head()
 ```
 
 ```{python}
 # Read as a PyArrow Table (zero-copy, more efficient for large data)
-arrow_table = dt.to_pyarrow_table()
+arrow_table = dt.to_pyarrow_table(engine="datafusion")
 print(f"Schema: {arrow_table.schema}")
 print(f"Rows: {arrow_table.num_rows}")
 ```
@@ -119,7 +124,7 @@ print(f"Rows: {arrow_table.num_rows}")
 # Read with Polars (fast DataFrame library)
 import polars as pl
 
-polars_df = pl.from_arrow(dt.to_pyarrow_table())
+polars_df = pl.from_arrow(dt.to_pyarrow_table(engine="datafusion"))
 polars_df.head()
 ```
 
@@ -143,7 +148,7 @@ write_deltalake(WRITE_PATH, new_data, mode="overwrite")
 
 # Verify
 products_dt = DeltaTable(WRITE_PATH)
-print(products_dt.to_pandas())
+print(products_dt.to_pandas(engine="datafusion"))
 ```
 
 ## Example 3: Schema Inspection
@@ -184,14 +189,14 @@ write_deltalake(WRITE_PATH, additional_data, mode="append")
 # Check current version
 current_dt = DeltaTable(WRITE_PATH)
 print(f"Current version: {current_dt.version()}")
-print(f"Current rows: {len(current_dt.to_pandas())}")
+print(f"Current rows: {len(current_dt.to_pandas(engine='datafusion'))}")
 ```
 
 ```{python}
 # Read a specific version (time travel)
 old_dt = DeltaTable(WRITE_PATH, version=0)
-print(f"\nVersion 0 rows: {len(old_dt.to_pandas())}")
-print(old_dt.to_pandas())
+print(f"\nVersion 0 rows: {len(old_dt.to_pandas(engine='datafusion'))}")
+print(old_dt.to_pandas(engine="datafusion"))
 ```
 
 ## Example 5: Merge / Upsert
@@ -222,7 +227,7 @@ dt = DeltaTable(WRITE_PATH)
 )
 
 print("After merge:")
-print(DeltaTable(WRITE_PATH).to_pandas())
+print(DeltaTable(WRITE_PATH).to_pandas(engine="datafusion"))
 ```
 
 ## Example 6: Optimize & Vacuum
@@ -249,7 +254,8 @@ dt = DeltaTable(DELTA_PATH)
 
 # Efficient filtered read — only reads relevant files
 filtered_df = dt.to_pandas(
-    filters=[("TransactionID", ">", "TXN-0500")]
+    engine="datafusion",
+    filters=[("transactionID", ">", 1001500)],
 )
 
 print(f"Filtered rows: {len(filtered_df)} (from 1000 total)")

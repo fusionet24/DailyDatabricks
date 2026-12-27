@@ -1,0 +1,223 @@
+---
+title: "Query dollar costs without joining list prices"
+description: "The Beta system.billing.cost table holds pre-computed costs, add-ons, and discounts. Its sibling, attributed_cost, splits a SQL warehouse bill across the queries that ran on it."
+date: "2027-01-08"
+date-format: "DD/MM/YYYY"
+categories: [Observability, cost, sql, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - system-tables
+    - billing
+    - cost
+    - sql-warehouse
+    - observability
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN NOT MATCHED THEN INSERT` | Beta | December 2026
+:::
+
+## Summary
+
+-   `system.billing.cost` stores the cost of each usage record in US dollars, at list price and after discounts.
+-   Add-on charges and corrections are separate rows. To get the final cost, sum all rows, whatever their `record_type`.
+-   `system.billing.attributed_cost` estimates what each SQL warehouse query cost. It leaves out the time the warehouse ran without queries.
+
+## The problem
+
+`system.billing.usage` tells you how many DBUs you consumed. To turn that into money, you join
+`system.billing.list_prices` on the SKU, match the usage time to the price validity window, and
+multiply. The result is a list price. Your contract discount isn't in it, and add-ons such as
+enhanced security and compliance have to be estimated with a flat percentage.
+
+As of December 4, 2026, `system.billing.cost` does that calculation for you. Four days later,
+`system.billing.attributed_cost` followed. It answers a question the bill can't: which of the
+queries on a shared warehouse caused the cost.
+
+## Before you begin
+
+Both tables are in Beta.
+
+-   To turn on the cost table, an account admin opens **Previews** in the account console and enables
+    **Cost System Table**. The attributed cost reference doesn't name a preview toggle.
+-   Account admins can query both tables. Everyone else needs a grant.
+-   The attributed cost table also has a row-filtered view,
+    `system.billing_by_principal.attributed_cost`, which shows workspace admins the rows for their
+    workspaces. It requires Databricks Runtime 19 or above. The cost table has no such view.
+
+The following grants give a finance group access to the cost table and the usage table it joins to.
+To run them, you must be an account admin and also either a metastore admin or a holder of `MANAGE`
+on the `system` catalog.
+
+``` sql
+GRANT USE CATALOG ON CATALOG system TO `finance-analysts`;
+GRANT USE SCHEMA ON SCHEMA system.billing TO `finance-analysts`;
+GRANT SELECT ON TABLE system.billing.cost  TO `finance-analysts`;
+GRANT SELECT ON TABLE system.billing.usage TO `finance-analysts`;
+```
+
+::: {.callout-important title="Azure shows list cost only" appearance="simple"}
+For Azure Databricks usage, `effective_cost` and `applicable_discounts` are always `NULL`. The same
+applies to contracts bought through a reseller. Build those reports on `list_cost`.
+:::
+
+## Get the monthly cost per product
+
+The following query returns last month's spend per product, and how much of it is add-ons:
+
+``` sql
+SELECT
+  billing_origin_product,
+  SUM(list_cost)                                          AS list_cost,
+  SUM(list_cost) FILTER (WHERE charge_type = 'ADD_ON')    AS add_on_list_cost,
+  SUM(effective_cost)                                     AS effective_cost
+FROM system.billing.cost
+WHERE usage_start_time >= date_trunc('MONTH', current_date()) - INTERVAL 1 MONTH
+  AND usage_start_time <  date_trunc('MONTH', current_date())
+GROUP BY billing_origin_product
+ORDER BY list_cost DESC;
+```
+
+An add-on row carries the add-on's own `sku_name` but the product of the usage it applies to, so
+grouping by `billing_origin_product` includes add-ons in the product total.
+
+Discounts compound. A `Promotional` discount of 0.20 followed by a `Contractual` discount of 0.25
+takes 40% off the list price, because the second one applies to the reduced price. To get the
+real percentage, compare `effective_cost` to `list_cost` instead of adding up the discounts.
+
+## Attach jobs, tags, and owners
+
+The cost table holds no metadata. Job IDs, custom tags, and identities stay in the usage table.
+Join `related_usage_record_id` to `record_id`.
+
+One usage record can have several cost rows. If you join first and sum `usage_quantity`
+afterwards, a record with an add-on counts its DBUs twice. Collapse the cost rows first:
+
+``` sql
+WITH cost_per_record AS (
+  SELECT
+    related_usage_record_id,
+    SUM(list_cost)      AS list_cost,
+    SUM(effective_cost) AS effective_cost
+  FROM system.billing.cost
+  WHERE usage_start_time >= current_date() - INTERVAL 30 DAYS
+  GROUP BY related_usage_record_id
+)
+SELECT
+  u.workspace_id,
+  u.usage_metadata.job_id AS job_id,
+  u.usage_unit,
+  SUM(u.usage_quantity)   AS usage_quantity,
+  SUM(c.list_cost)        AS list_cost,
+  SUM(c.effective_cost)   AS effective_cost
+FROM cost_per_record AS c
+JOIN system.billing.usage AS u
+  ON c.related_usage_record_id = u.record_id
+WHERE u.usage_metadata.job_id IS NOT NULL
+GROUP BY ALL
+ORDER BY list_cost DESC;
+```
+
+To report by tag, replace the `job_id` column and filter with `u.custom_tags['<tag-key>']`.
+
+## Sum corrections instead of filtering them
+
+When a contract change reprices past usage, the original row stays. The table adds a `RETRACTION`
+row that cancels it and a `RESTATEMENT` row with the new cost. The following query uses inline
+values to show what a filter on `ORIGINAL` does to the total:
+
+``` sql
+WITH cost_rows AS (
+  SELECT * FROM VALUES
+    ('rec-1', 'USAGE',  'ORIGINAL',     1.50),
+    ('rec-1', 'USAGE',  'RETRACTION',  -1.50),
+    ('rec-1', 'USAGE',  'RESTATEMENT',  1.20),
+    ('rec-1', 'ADD_ON', 'ORIGINAL',     0.15)
+    AS t(related_usage_record_id, charge_type, record_type, effective_cost)
+)
+SELECT
+  related_usage_record_id,
+  SUM(effective_cost)                                            AS all_rows,
+  SUM(effective_cost) FILTER (WHERE record_type = 'ORIGINAL')    AS original_only
+FROM cost_rows
+GROUP BY related_usage_record_id;
+```
+
+``` text
+related_usage_record_id  all_rows  original_only
+-----------------------  --------  -------------
+rec-1                        1.35           1.65
+```
+
+The corrected cost is 1.35. A filter on `ORIGINAL` reports the old price.
+
+## Split a warehouse bill across its queries
+
+A SQL warehouse is billed as one resource. `system.billing.attributed_cost` divides each billing
+period among the queries that ran in it, in proportion to their task execution time. Each row is
+one query.
+
+The following query returns this month's estimated cost per user:
+
+``` sql
+SELECT
+  identity_metadata.executed_by   AS executed_by,
+  COUNT(*)                        AS queries,
+  SUM(active_usage_quantity)      AS active_dbus,
+  SUM(active_usage_list_cost)     AS active_list_cost
+FROM system.billing.attributed_cost
+WHERE usage_date >= date_trunc('MONTH', current_date())
+GROUP BY ALL
+ORDER BY active_list_cost DESC;
+```
+
+To group by dashboard instead, use `usage_metadata.sql.query_source.dashboard_id`. To group by team,
+use `granular_tags.query_tags['team']`, provided that your clients set a `team` query tag.
+
+The sum can fall short of the warehouse bill. Time when the warehouse was ready but had no queries
+on it is called unattributed time, and no query pays for it. If you charge teams the active cost only,
+you keep the rest. To recover the full bill, distribute the usage in `system.billing.usage` in
+proportion to each team's active usage. The attributed cost reference has the
+[complete query](https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/attributed-cost#how-do-i-charge-back-the-full-warehouse-cost).
+
+## Choose a table
+
+| Question | Table |
+|---|---|
+| How many DBUs did this job, tag, or warehouse use? | `system.billing.usage` |
+| What did that usage cost, add-ons and discounts included? | `system.billing.cost` |
+| Which query, user, or dashboard drove a shared warehouse? | `system.billing.attributed_cost` |
+
+## Watch for
+
+**Neither table is your invoice.** The cost table leaves out credits, support charges, commitment
+amortization, and taxes. Usage from a free trial can appear at full cost even though nobody bills
+you for it.
+
+**History starts on January 1, 2026.** For a comparison with 2025, keep the join to `list_prices`.
+
+**New contract prices arrive late.** They might not appear until the month-end close after signing.
+Corrections then change totals you have already reported.
+
+**Attributed cost covers SQL warehouses only.** Jobs that run on other compute and serverless
+notebooks have no rows during the Beta. Queries served from the result cache have none either, because they use no compute.
+
+**Attributed cost is an estimate at list price.** It is expressed in your account's billing currency
+and leaves out discounts, so don't compare it to `effective_cost`. The same query can cost a different
+amount tomorrow, depending on what else runs next to it.
+
+**The cost table isn't available everywhere.** Government and sovereign cloud regions don't have it,
+and SAP Databricks usage isn't included.
+
+## References & Further Reading
+
+-   [Cost system table reference](https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/cost)
+-   [Attributed cost system table reference](https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/attributed-cost)
+-   [Billable usage system table reference](https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/billing)
+-   [Grant access to system tables](https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/#grant-access-to-system-tables)
+-   [Query tags](https://learn.microsoft.com/en-us/azure/databricks/sql/user/queries/query-tags)
+-   [December 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/december)

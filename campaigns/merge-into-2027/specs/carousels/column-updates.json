@@ -1,0 +1,118 @@
+{
+  "slug": "column-updates",
+  "clause": "INSERT",
+  "status": "Beta",
+  "released": "November 2026",
+  "title": {
+    "eyebrow": "Delta Lake",
+    "headline": [
+      "Backfill one",
+      "column, keep",
+      "the files"
+    ],
+    "sub": "Efficient Column Updates writes new values to separate files. A workspace admin turns on the Beta.",
+    "pill": "'delta.enableColumnUpdates-preview' = 'true'"
+  },
+  "slides": [
+    {
+      "kind": "table",
+      "side": [
+        "The cost"
+      ],
+      "heading": "Filling the column is the expensive part",
+      "columns": [
+        "step",
+        "standard table",
+        "Efficient Column Updates"
+      ],
+      "rows": [
+        [
+          "ADD COLUMN",
+          "no data rewritten",
+          "no data rewritten"
+        ],
+        [
+          "UPDATE that column",
+          "can rewrite files",
+          "separate Parquet files"
+        ],
+        [
+          "Other columns",
+          "can be rewritten",
+          "stay in original files"
+        ],
+        [
+          "Queries",
+          "see one table",
+          "see one table"
+        ]
+      ],
+      "highlight": [
+        1,
+        2
+      ]
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Set up"
+      ],
+      "heading": "One property and its prerequisites",
+      "lang": "sql",
+      "code": "CREATE TABLE main.column_updates_demo.documents (\n  document_id BIGINT, description STRING\n) TBLPROPERTIES (\n  'delta.feature.catalogManaged' = 'supported',\n  'delta.enableRowTracking' = 'true',\n  'delta.enableDeletionVectors' = 'true',\n  'delta.columnMapping.mode' = 'id',\n  'delta.enableColumnUpdates-preview' = 'true'\n);",
+      "highlight": [
+        8
+      ],
+      "note": "On an existing table without column mapping, use 'name' mode. You can set 'id' only at creation."
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Backfill"
+      ],
+      "heading": "Write it as an UPDATE, not a MERGE",
+      "lang": "sql",
+      "code": "ALTER TABLE main.column_updates_demo.documents\n  ADD COLUMN text_length INT;\n\nUPDATE main.column_updates_demo.documents\nSET text_length = length(description);",
+      "highlight": [
+        4,
+        5
+      ],
+      "chips": [
+        "Unity Catalog managed",
+        "DBR 19 and above"
+      ],
+      "note": "MERGE doesn't use the feature. Some updates also fall back to a standard rewrite, with the same results."
+    },
+    {
+      "kind": "points",
+      "side": [
+        "No full",
+        "undo"
+      ],
+      "heading": "The runtime requirement is permanent",
+      "points": [
+        {
+          "title": "DROP FEATURE is not supported",
+          "text": "Even with the property set to false, every reader and writer needs Databricks Runtime 19 or above.",
+          "tag": "permanent"
+        },
+        {
+          "title": "Avoid it on critical tables",
+          "text": "That is the Databricks recommendation for this feature.",
+          "tag": "Beta"
+        },
+        {
+          "title": "Some tables don't qualify",
+          "text": "Legacy change data feed, UniForm, managed Iceberg tables, and Lakeflow pipelines are not supported."
+        }
+      ]
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Test the backfill on",
+      "a table you can drop"
+    ],
+    "code": "UPDATE documents SET text_length = length(description);"
+  }
+}

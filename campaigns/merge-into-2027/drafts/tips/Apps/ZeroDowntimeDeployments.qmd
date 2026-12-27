@@ -1,0 +1,75 @@
+---
+title: "Redeploy a Databricks app without taking it offline"
+description: "New Databricks apps keep serving the old version until the new one starts. They also no longer include pre-installed Python libraries, so declare every import."
+date: "TBD"
+date-format: "DD/MM/YYYY"
+categories: [Apps, Data Engineering, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - databricks-apps
+    - deployment
+    - health-check
+    - python-dependencies
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | GA | December 2026
+:::
+
+## Summary
+
+-   New Databricks apps serve the current deployment until the next one starts successfully. If the new one fails, the current one stays up.
+-   New apps don't include the pre-installed Python libraries. Declare every dependency.
+-   Existing apps keep the old deployment behavior until you turn on the setting.
+
+## What changed
+
+Without zero-downtime deployments, Databricks stops the running version of an app before it starts the
+new one. A failed start leaves you with no app. Horizontally scaled apps already avoided this.
+
+As of December 18, 2026, every new app does, and you can't turn it off. For an existing app, open
+**Settings**, turn on **Zero-downtime deployments** in the **Compute** section, and click **Save**.
+
+## Try it
+
+By default, a deployment counts as ready when its process is still running after 2 seconds, even if it
+can't answer requests yet. The following `app.yaml` holds traffic back until `/health` returns a `2xx`
+status, for up to 60 seconds:
+
+``` yaml
+command: ['python', 'app.py']
+health_check:
+  path: '/health'
+  timeout_seconds: 60
+```
+
+Your app has to serve that path. If it doesn't return a `2xx` status in time, the deployment fails and
+the previous version keeps running.
+
+## Watch for
+
+**Copied apps can fail on import.** Streamlit, Gradio, FastAPI, and others used to be there
+without a `requirements.txt`. Deploy the same source as a new app, and it stops with a
+`ModuleNotFoundError`.
+
+**Converting an app can upgrade its libraries.** An existing app keeps the pre-installed libraries, which
+are deprecated. Saving the setting redeploys the app, and deployments after December 18, 2026 use updated
+versions, such as Gradio 6 instead of 4, unless you declare your own. Check the breaking changes on the
+dependencies page first.
+
+**Local files don't carry over.** Anything the app writes to disk, including `/tmp`, or holds in memory
+belongs to one deployment. Store it in a Unity Catalog volume, a table, or Lakebase.
+
+**Shutdown time is fixed.** The old deployment gets up to 30 seconds to finish in-flight requests, then
+`SIGTERM`, then 15 seconds to exit.
+
+## References & Further Reading
+
+-   [Zero-downtime deployments for Databricks apps](https://learn.microsoft.com/en-us/azure/databricks/dev-tools/databricks-apps/zero-downtime-deployments)
+-   [Configure app execution and health checks with `app.yaml`](https://learn.microsoft.com/en-us/azure/databricks/dev-tools/databricks-apps/app-runtime)
+-   [Manage dependencies for a Databricks app](https://learn.microsoft.com/en-us/azure/databricks/dev-tools/databricks-apps/dependencies)
+-   [December 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/december)

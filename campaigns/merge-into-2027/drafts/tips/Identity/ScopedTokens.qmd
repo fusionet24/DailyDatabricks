@@ -1,0 +1,217 @@
+---
+title: "Replace all-apis tokens with scoped ones"
+description: "The UI no longer offers the all-apis scope. Choose scopes yourself, narrow them with modifiers, or let auto-scoping infer them from the APIs a token calls."
+date: "2027-01-06"
+date-format: "DD/MM/YYYY"
+categories: [Identity, governance, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - authentication
+    - personal-access-tokens
+    - oauth
+    - service-principals
+    - api-scopes
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN DELETE` | Deprecated | December 2026
+:::
+
+## Summary
+
+-   The UI no longer offers the deprecated `all-apis` scope for personal access tokens (PATs), OAuth secrets, or app connections. The APIs still accept it, and existing credentials keep working.
+-   Give each credential the scopes it needs, such as `sql` or `jobs`, and narrow them with `:read` or `:restricted-query`.
+-   If you don't know what a PAT needs, leave the scopes out and set a lifetime longer than 30 days. Auto-scoping records which APIs it calls and narrows it to those.
+
+## The problem
+
+A dashboard needs a token that runs `SELECT` statements. Someone creates one with `all-apis`,
+because that always works. The token can now call every API its owner can: edit clusters, change
+permissions, create more tokens. If it leaks, whoever finds it can do the same.
+
+Three releases led up to the removal. Scope modifiers became generally available (GA) on
+November 4, 2026. Auto-scoping for PATs and scoped OAuth secrets for service principals followed
+on December 7. On December 17, `all-apis` left the UI.
+
+Nothing breaks on the day. The work is in replacing the tokens you already have.
+
+## Before you begin
+
+You need the following:
+
+-   Permission to create PATs in your workspace.
+-   For the REST examples, an existing token with the `authentication` scope, which covers creating and updating tokens.
+-   For OAuth secrets, a service principal, and the account admin or workspace admin role.
+
+The examples read the workspace URL, including `https://`, from `DATABRICKS_HOST` and the existing
+token from `DATABRICKS_TOKEN`.
+
+## Create a token that can only read
+
+The following request creates a 90-day PAT that can read cluster details and run read-only SQL:
+
+``` bash
+curl -X POST "$DATABRICKS_HOST/api/2.0/token/create" \
+  -H "Authorization: Bearer $DATABRICKS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "comment": "Sales dashboard, read only",
+    "lifetime_seconds": 7776000,
+    "scopes": ["clusters:read", "sql:restricted-query"]
+  }'
+```
+
+Store the `token_value` from the response. You can't retrieve it later.
+
+A scope without a modifier covers every operation in that scope. The modifiers cut it down:
+
+-   `:read` covers only `GET` and `HEAD` requests.
+-   `:restricted-query` applies only to `sql`. It runs statements such as `SELECT` and `DESCRIBE TABLE` through the Statement Execution API, drivers, and connectors.
+
+When you create a token in the UI, these are the defaults: **Restricted query** for `sql` and
+**Read** for every other scope. You have to select **Full access** to get more.
+
+Scopes limit which APIs a token can call. They don't grant data access, so the token's owner still
+needs privileges on the tables it reads.
+
+## Let auto-scoping choose the scopes
+
+You often inherit a workload and can't say which APIs it calls. In that case, omit `scopes` and set
+a lifetime longer than 30 days:
+
+``` bash
+curl -X POST "$DATABRICKS_HOST/api/2.0/token/create" \
+  -H "Authorization: Bearer $DATABRICKS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "comment": "Nightly export, auto-scoped",
+    "lifetime_seconds": 7776000
+  }'
+```
+
+The token starts with full workspace access. Its first API request opens a 30-day observation
+period, which starts dropping to 14 days in January 2027. Databricks emails you before the period ends,
+then applies the inferred scopes once.
+
+To see where each of your tokens stands, list them:
+
+``` bash
+curl -X GET "$DATABRICKS_HOST/api/2.0/token/list" \
+  -H "Authorization: Bearer $DATABRICKS_TOKEN"
+```
+
+Read `autoscope_state` in the response. While a token is under observation, `inferred_scopes` shows
+what it would get.
+
+| `autoscope_state` | Meaning |
+|---|---|
+| `AUTOSCOPE_STATE_RUNNING` | Databricks is observing the token |
+| `AUTOSCOPE_STATE_COMPLETED` | The inferred scopes apply, and `effective_scopes` lists them |
+| `AUTOSCOPE_STATE_USER_SELECTED` | You set specific scopes, so auto-scoping doesn't apply |
+| `AUTOSCOPE_STATE_DISABLED` | Auto-scoping is off for the token |
+
+The API reference also lists `AUTOSCOPE_STATE_BACKFILLED` and `AUTOSCOPE_STATE_API_NOT_COVERED`, but
+doesn't describe them.
+
+::: {.callout-note title="If nothing is observed" appearance="simple"}
+In some workspaces, including those with the compliance security profile, a workspace admin must
+turn on **Personal access tokens auto-scoping** on the **Previews** page.
+:::
+
+## Bind a service principal secret to scopes
+
+Auto-scoping covers PATs. For an OAuth secret, you choose the scopes when you generate it:
+
+1.  Click your username, then select **Settings** > **Identity and access**.
+2.  Next to **Service principals**, click **Manage**, and select the service principal.
+3.  On the **Secrets** tab, click **Generate secret**, and set a lifetime.
+4.  Under **Scopes**, add the scopes and select an access level for each one.
+5.  Click **Generate**, then copy the secret and the client ID.
+
+An access token can't exceed the scopes of the secret that minted it, but it can ask for fewer. With
+a secret bound to `clusters` and `sql`, the following request gets a one-hour token that only reads:
+
+``` bash
+curl --request POST \
+  --url "$DATABRICKS_HOST/oidc/v1/token" \
+  --user "$CLIENT_ID:$CLIENT_SECRET" \
+  --data 'grant_type=client_credentials&scope=clusters:read sql:restricted-query'
+```
+
+## Narrow the tokens you already have
+
+Start with an inventory. Workspace admins can run `databricks token-management list`. Account admins
+can open **Security** > **Token report** in the account console.
+
+For an existing token, the `token/list` response includes `backfill_scopes`, inferred from past
+usage. Use that list as a draft, then set the scopes:
+
+``` bash
+curl -X PATCH "$DATABRICKS_HOST/api/2.0/token/<token-id>" \
+  -H "Authorization: Bearer $DATABRICKS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "token": {
+      "scopes": ["sql", "unity-catalog"]
+    },
+    "update_mask": "scopes"
+  }'
+```
+
+To narrow a service principal's PAT, a workspace admin sends the `PATCH` request to
+`/api/2.0/token-management/tokens/<token-id>` instead.
+
+The change can take up to 10 minutes to propagate. If the token then calls an API outside its
+scopes, the error names the missing scope.
+
+You can't edit the scopes of an OAuth secret. Generate a new one, move the workload over, and delete
+the old one. A service principal can have up to five secrets, which leaves room for the overlap.
+
+## Which option to use
+
+| You have | Use |
+|---|---|
+| A workload whose APIs you know | Explicit scopes, with modifiers |
+| A BI tool on a SQL warehouse | `sql:restricted-query`, or the **BI Tools** scope type in the UI |
+| A PAT in daily use that nobody documented | Auto-scoping |
+| A PAT behind a monthly or quarterly job | Explicit scopes, set before enforcement |
+| Unattended automation | A service principal with a scoped OAuth secret |
+
+## Watch for
+
+**Old tokens get narrowed too.** Auto-scoping also applies to existing PATs with a lifetime longer
+than 30 days. For those, Databricks looks at up to a year of past usage. Setting a token back to full
+access before enforcement doesn't stop it. Setting specific scopes does, permanently.
+
+**The observation period shrinks to 14 days.** The change rolls out gradually from January 15, 2027,
+and the reminder email moves from 7 days to 3 days before enforcement. If a workload runs less often than the
+observation period, its APIs might be missing from the inferred scopes, and its requests then fail.
+
+**`authentication` undoes the limits.** A token or secret with this scope can create new tokens with
+any scope. Keep it for credentials that manage other credentials.
+
+**Scripts still create broad credentials.** The APIs accept `all-apis`, and a secret created without
+scopes can call every API its service principal is authorized for. Search your pipelines and
+Terraform code for both.
+
+**`sql:restricted-query` blocks more than writes.** Queries that use a Unity Catalog function fail,
+even on functions you own. So do `CALL` and some AI functions, including `ai_query`.
+
+**An omitted lifetime becomes 14 days.** This applies to new PATs and OAuth secrets from March 15,
+2027, and already applies in accounts created on or after December 17, 2026. Auto-scoping skips PATs
+that short.
+
+## References & Further Reading
+
+-   [Personal access tokens: scopes and auto-scoping](https://learn.microsoft.com/en-us/azure/databricks/dev-tools/auth/pat)
+-   [Narrow API scopes with scope modifiers](https://learn.microsoft.com/en-us/azure/databricks/dev-tools/auth/scope-modifiers)
+-   [Scoped OAuth secrets for service principals](https://learn.microsoft.com/en-us/azure/databricks/dev-tools/auth/oauth-m2m)
+-   [Monitor and revoke personal access tokens](https://learn.microsoft.com/en-us/azure/databricks/admin/access-control/tokens)
+-   [API scopes reference](https://docs.databricks.com/api/workspace/scopes)
+-   [What's coming: observation period and default lifetimes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/whats-coming)
+-   [November 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/november)
+-   [December 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/december)

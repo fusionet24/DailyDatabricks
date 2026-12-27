@@ -1,7 +1,8 @@
 ---
 title: "Monitoring Your Jobs with Lakeflow System Tables"
 description: "Learn how to use the now GA Lakeflow system tables to monitor job runs, track task performance, and analyse compute costs across your Databricks account."
-date-modified: "07/02/2026"
+date: "2026-02-07"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [Lakeflow, Observability, Data Engineering]
 toc: true
@@ -27,11 +28,11 @@ draft: false
 
 Understanding what your Databricks jobs are doing — and what they are costing you — has always required stitching together information from the Jobs UI, cluster logs, and billing exports. With the GA release of the Lakeflow system tables in January 2026, Databricks now provides a unified, SQL-queryable record of every job and job run across your entire account.
 
-These tables live in the `system.lakeflow` schema (previously called `system.workflow` — the content is identical) and cover all workspaces deployed in the same cloud region. They retain 365 days of data at no additional cost, and they support streaming reads so you can build real-time monitoring pipelines on top of them.
+These tables live in the `system.lakeflow` schema (previously called `system.workflow` — the content is identical) and cover all workspaces deployed in the same cloud region. They retain 395 days of data at no additional cost (`pipelines` keeps its data indefinitely), and they support streaming reads so you can build monitoring pipelines on top of them. Records typically arrive within one hour, or within 5 minutes for `pipeline_events`.
 
 ## What Tables Are Available?
 
-The `system.lakeflow` schema contains four GA tables and two in Public Preview:
+The `system.lakeflow` schema contains seven GA tables:
 
 | Table | Description | Type |
 |---|---|---|
@@ -39,8 +40,9 @@ The `system.lakeflow` schema contains four GA tables and two in Public Preview:
 | **job_tasks** | Task definitions within each job | SCD2 |
 | **job_run_timeline** | Run-level execution history and metrics | Immutable |
 | **job_task_run_timeline** | Task-level execution history and metrics | Immutable |
-| *pipelines* (Preview) | Pipeline definitions | SCD2 |
-| *pipeline_update_timeline* (Preview) | Pipeline update history | Immutable |
+| **pipelines** | Pipeline definitions | SCD2 |
+| **pipeline_update_timeline** | Pipeline update history | Immutable |
+| **pipeline_events** | Pipeline event log entries | Immutable |
 
 ::: {.callout-tip title="Beginner Tip" appearance="simple"}
 The `jobs` table is a slowly changing dimension (SCD2) table. When a job definition changes, a new row is emitted rather than updating the existing one. This means you get a full audit trail of every configuration change.
@@ -61,7 +63,12 @@ SELECT
     r.period_start_time,
     r.period_end_time
 FROM system.lakeflow.job_run_timeline r
-JOIN system.lakeflow.jobs j
+JOIN (
+    -- jobs is SCD2, so keep only the latest name of each job
+    SELECT workspace_id, job_id, MAX_BY(name, change_time) AS name
+    FROM system.lakeflow.jobs
+    GROUP BY workspace_id, job_id
+) j
     ON r.workspace_id = j.workspace_id
     AND r.job_id = j.job_id
 WHERE r.result_state = 'FAILED'
@@ -79,22 +86,35 @@ SELECT
     r.run_id,
     r.result_state,
     SUM(b.usage_quantity * lp.pricing.default) AS estimated_cost
-FROM system.lakeflow.job_run_timeline r
-JOIN system.lakeflow.jobs j
+FROM (
+    -- Long runs are split into hourly rows, so collapse them to one row per run
+    SELECT workspace_id, job_id, run_id, MAX_BY(result_state, period_end_time) AS result_state
+    FROM system.lakeflow.job_run_timeline
+    GROUP BY workspace_id, job_id, run_id
+) r
+JOIN (
+    -- jobs is SCD2, so keep only the latest name of each job
+    SELECT workspace_id, job_id, MAX_BY(name, change_time) AS name
+    FROM system.lakeflow.jobs
+    GROUP BY workspace_id, job_id
+) j
     ON r.workspace_id = j.workspace_id
     AND r.job_id = j.job_id
 JOIN system.billing.usage b
-    ON r.job_id = b.usage_metadata.job_id
+    ON r.workspace_id = b.workspace_id
+    AND r.job_id = b.usage_metadata.job_id
     AND r.run_id = b.usage_metadata.job_run_id
 JOIN system.billing.list_prices lp
     ON b.sku_name = lp.sku_name
-    AND b.usage_date = lp.price_start_time
+    AND b.usage_start_time >= lp.price_start_time
+    AND (b.usage_start_time < lp.price_end_time OR lp.price_end_time IS NULL)
+    AND lp.currency_code = 'USD'
 GROUP BY j.name, r.run_id, r.result_state
 ORDER BY estimated_cost DESC;
 ```
 
 ::: {.callout-warning title="Important" appearance="simple"}
-Jobs running on all-purpose (interactive) compute share resources with other workloads, so cost attribution will not be precise. For accurate per-job costing, use dedicated job compute or serverless compute.
+Jobs running on all-purpose (interactive) compute share resources with other workloads and are not billed as jobs, so this query leaves them out. For accurate per-job costing, use dedicated job compute or serverless compute.
 :::
 
 ### Monitor Job Duration Trends
@@ -104,16 +124,32 @@ Track whether your jobs are getting slower over time:
 ``` sql
 SELECT
     j.name AS job_name,
-    DATE(r.period_start_time) AS run_date,
-    AVG(r.run_duration_ms) / 1000 AS avg_duration_seconds,
+    DATE(r.start_time) AS run_date,
+    AVG(r.duration_seconds) AS avg_duration_seconds,
     COUNT(*) AS run_count
-FROM system.lakeflow.job_run_timeline r
-JOIN system.lakeflow.jobs j
+FROM (
+    -- Long runs are split into hourly rows, so add up the slices of each run
+    SELECT
+        workspace_id,
+        job_id,
+        run_id,
+        MIN(period_start_time) AS start_time,
+        CAST(SUM(period_end_time - period_start_time) AS LONG) AS duration_seconds,
+        MAX_BY(result_state, period_end_time) AS result_state
+    FROM system.lakeflow.job_run_timeline
+    GROUP BY workspace_id, job_id, run_id
+) r
+JOIN (
+    -- jobs is SCD2, so keep only the latest name of each job
+    SELECT workspace_id, job_id, MAX_BY(name, change_time) AS name
+    FROM system.lakeflow.jobs
+    GROUP BY workspace_id, job_id
+) j
     ON r.workspace_id = j.workspace_id
     AND r.job_id = j.job_id
-WHERE r.period_start_time > current_timestamp() - INTERVAL 30 DAYS
-    AND r.result_state = 'SUCCESS'
-GROUP BY j.name, DATE(r.period_start_time)
+WHERE r.start_time > current_timestamp() - INTERVAL 30 DAYS
+    AND r.result_state = 'SUCCEEDED'
+GROUP BY j.name, DATE(r.start_time)
 ORDER BY j.name, run_date;
 ```
 
@@ -121,7 +157,7 @@ ORDER BY j.name, run_date;
 
 To query these tables, you need one of:
 
--   **Metastore admin** and **account admin** roles, or
+-   The **account admin** role, or
 -   Explicit `USE` and `SELECT` grants on the `system.lakeflow` schema
 
 ::: {.callout-note title="Regional Scope" appearance="simple"}

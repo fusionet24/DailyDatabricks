@@ -1,6 +1,7 @@
 ---
 title: "Easy Download Links from Databricks Notebooks using FileStore"
-date: "12/14/2024"
+date: "2024-12-14"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [Databricks, Python, Tips,Decembricks]
 toc: true
@@ -17,14 +18,14 @@ tags:
 
 ::: {.callout-important appearance="simple"}
 
-[Filestore is not actively recommended and considered legacy by Databricks](https://docs.databricks.com/en/archive/legacy/filestore.html#filestore)
+[Filestore is not actively recommended and considered legacy by Databricks](https://docs.databricks.com/en/archive/legacy/filestore.html#filestore). It lives in the DBFS root, which is deprecated and [not available in new workspaces](https://docs.databricks.com/aws/en/dbfs/), so this tip only works in existing workspaces where the DBFS root is still enabled.
 :::
 
 
 ### Summary
 - Databricks FileStore allows you to store files that are accessible via download links 
 - You can programmatically generate download URLs for files in FileStore
-- While FileStore works, using external cloud storage like Azure Blob Storage or AWS S3 is generally recommended for file sharing
+- While FileStore still works in older workspaces, Databricks recommends [Unity Catalog volumes](https://docs.databricks.com/aws/en/volumes/volume-files) instead, and you can download files from a volume in Catalog Explorer
 
 ### Detail
 

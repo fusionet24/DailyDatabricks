@@ -1,0 +1,92 @@
+---
+title: "Mask a column that only exists in a view"
+description: "ABAC row filters and column masks on views are GA. Tag the view's column and attach a policy to it, then check what your next CREATE OR REPLACE VIEW does to both."
+date: "2027-01-31"
+date-format: "DD/MM/YYYY"
+categories: [Unity Catalog, governance, sql, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - unity-catalog
+    - abac
+    - views
+    - column-masks
+    - governance
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | GA | December 2026
+:::
+
+## Summary
+
+-   Attribute-based access control (ABAC) policies can now target views, including columns that the
+    view computes.
+-   You need Databricks Runtime 19 or above to apply a policy to a view.
+-   There is no `ON VIEW` clause. Write `ON TABLE <view name>`.
+
+## What changed
+
+A policy on a base table already applied to queries that read the table through a view. A column that
+the view builds itself had no such cover, because the policy matches tagged columns and the base
+table has no such column to tag.
+
+ABAC on views entered Beta in September 2026 and has been generally available since December 8, 2026.
+It is on by default in most workspaces. In the others, including those with the compliance security
+profile, a workspace admin turns on **ABAC on Views** from the **Previews** page.
+
+## Try it
+
+The following statements create a view with a computed `email` column, tag that column, and mask it
+for everyone outside one group. Replace `data-stewards` with a group in your account.
+
+``` sql
+CREATE SCHEMA IF NOT EXISTS main.abac_demo;
+
+CREATE VIEW main.abac_demo.contacts AS
+SELECT customer_id, lower(concat(first_name, '.', last_name, '@example.com')) AS email
+FROM VALUES (1, 'Ada', 'Lovelace'), (2, 'Grace', 'Hopper')
+  AS t(customer_id, first_name, last_name);
+
+CREATE FUNCTION main.abac_demo.mask_email(email STRING) RETURNS STRING
+  RETURN regexp_replace(email, '^[^@]+', '***');
+
+-- Governed tags are account-level. Creating one needs the account-level CREATE privilege.
+-- Setting it on a column also needs ASSIGN on the tag, which CREATE doesn't include.
+CREATE GOVERNED TAG pii_demo VALUES ('email');
+SET TAG ON COLUMN main.abac_demo.contacts.email `pii_demo` = `email`;
+
+CREATE POLICY mask_contact_email
+ON TABLE main.abac_demo.contacts
+COLUMN MASK main.abac_demo.mask_email
+TO `account users` EXCEPT `data-stewards`
+FOR TABLES
+MATCH COLUMNS has_tag_value('pii_demo', 'email') AS email
+ON COLUMN email;
+```
+
+A new tag can take a few minutes to take effect.
+
+## Watch for
+
+-   **Replacing the view can remove the mask.** Since December 2, 2026, `CREATE OR REPLACE VIEW` keeps
+    tags by default on SQL warehouses and Databricks Runtime 19 and above. Databricks Runtime 18 LTS
+    drops them unless you add `COPY *`. The ABAC docs add a condition: if the **CREATE OR REPLACE VIEW
+    preserves grants, tags and comments** preview is off, the statement clears governed tags and
+    directly attached policies. After each deployment, check `SHOW POLICIES ON TABLE <view name>` and
+    `information_schema.column_tags`.
+-   **A tagged column can't be dropped.** If the new definition removes or renames it, the statement
+    fails with `CANNOT_DROP_TAGGED_COLUMN`. Run `UNSET TAG` first.
+-   **Two limits.** If more than 5 policies apply through a chain of views, the query fails. Metric
+    views aren't supported, so put the policy on the source table.
+
+## References & Further Reading
+
+-   [ABAC policies on views: requirements and limitations](https://learn.microsoft.com/en-us/azure/databricks/data-governance/unity-catalog/abac/requirements#views)
+-   [Create and manage row filter and column mask policies](https://learn.microsoft.com/en-us/azure/databricks/data-governance/unity-catalog/abac/policies)
+-   [`CREATE POLICY`](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/sql-ref-syntax-ddl-create-policy)
+-   [`CREATE VIEW`](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/sql-ref-syntax-ddl-create-view)
+-   [December 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/december)

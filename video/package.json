@@ -17,6 +17,7 @@
     "render:logo-reveal": "remotion render LogoRevealVideo out/logo-reveal.mp4",
     "render:end-card": "remotion still EndCardGenerator out/end-card.png --frame=0",
     "render:thumbnail": "remotion still VideoThumbnail out/thumbnail.png --frame=0",
+    "render:campaign": "node scripts/render-campaign.mjs",
     "build": "remotion bundle"
   },
   "dependencies": {

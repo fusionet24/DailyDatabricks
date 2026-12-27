@@ -2,7 +2,8 @@
 title: "Databricks Azure Managed Identity"
 subtitle: "Unoffical use of the databricks user assigned managed identity in Azure "
 description: "Handle edgecase access control  by utilizing the user assigned Managed Identity in your Azure Databricks workspace."
-date-modified: "12/05/2024"
+date: "2024-12-05"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [managedidentity]
 toc: true
@@ -20,20 +21,20 @@ draft: false
 
 ## Summary
 
-- Azure Databricks workspaces come with a built-in User Assigned Managed Identity called `dbmanagedidentity`
+- Classic Azure Databricks workspaces come with a built-in User Assigned Managed Identity called `dbmanagedidentity`
 - The Identity is located in the workspace's managed resource group
 - Leveraging the Identity simplifies access control for certain use cases and enhances security.
 
 ::: {.callout-warning title="Unofficial Feature" appearance="simple" } 
-Please note that using the Databricks Managed Identity is not officially supported in the documentation. However, due to the architecture of Databricks in Azure, it's unlikely to change in the immediate future. Use this feature at your own risk, as it comes with no warranty.
+Please note that using the Databricks Managed Identity is not officially supported in the documentation. However, due to the architecture of Databricks in Azure, it's unlikely to change in the immediate future. Use this feature at your own risk, as it comes with no warranty. The supported alternative is a Unity Catalog [service credential](https://learn.microsoft.com/en-us/azure/databricks/connect/unity-catalog/cloud-services/service-credentials).
 :::
 ## Understanding Databricks Managed Identity
 
 ::: {.callout-note title="What is a User-Assigned Managed Identity?" appearance="simple" collapse="true"}
-A User-Assigned Managed Identity is an Azure Entra ID identity that can be used to authenticate and authorize access to Azure resources. It is created as a standalone Azure resource and can be assigned to one or more Azure services.
+A User-Assigned Managed Identity is a Microsoft Entra ID identity that can be used to authenticate and authorize access to Azure resources. It is created as a standalone Azure resource and can be assigned to one or more Azure services.
 :::
 
-In Azure Databricks, each workspace has a built-in User-Assigned Managed Identity named `dbmanagedidentity`. This identity is located in the workspace's managed resource group.
+In Azure Databricks, each classic workspace has a built-in User-Assigned Managed Identity named `dbmanagedidentity`. This identity is located in the workspace's managed resource group.
 
 ::: {.callout-note title="What is a Managed Resource Group?" appearance="simple" collapse="true"}
 A Managed Resource Group is an Azure Resource Group that is automatically created and managed by Azure Databricks. It contains the necessary resources for the workspace, such as the Managed Identity, storage accounts, and virtual network.
@@ -51,7 +52,7 @@ The Databricks User Assigned Managed Identity `dbmanagedidentity` can be particu
 
 ## Connecting to Azure Services
 
-To access the Managed Identity in your Databricks notebook, use the following code snippet:
+To access the Managed Identity in your Databricks notebook, use the following code snippet. It does not work in standard access mode, which blocks the instance metadata service that issues the token:
 
 ```python
 from azure.identity import ManagedIdentityCredential
@@ -95,7 +96,7 @@ Before using the Managed Identity to access Azure services, you must assign the 
 To find your Databricks Managed Identity:
 
 1. Navigate to your Databricks workspace in the Azure portal
-2. Click on the "Resource group" link to open the managed resource group
+2. Click on the "Managed Resource Group" link to open the managed resource group
 3. Locate the "User Assigned Identities" resource with the name `dbmanagedidentity`
 
 Once you have identified the Managed Identity, follow the documentation for each Azure service to assign the necessary permissions.

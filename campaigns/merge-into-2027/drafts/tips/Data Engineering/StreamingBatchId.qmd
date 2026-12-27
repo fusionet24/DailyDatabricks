@@ -1,0 +1,266 @@
+---
+title: "Deduplicate each micro-batch before you MERGE"
+description: "streaming_batch_id() is generally available. Use it as a key to aggregate, deduplicate, sort, or rank rows inside each micro-batch, without cross-batch state."
+date: "2027-01-27"
+date-format: "DD/MM/YYYY"
+categories: [Data Engineering, streaming, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - structured-streaming
+    - streaming-batch-id
+    - foreachbatch
+    - deduplication
+    - merge
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN NOT MATCHED THEN INSERT` | GA | December 2026
+:::
+
+## Summary
+
+-   `streaming_batch_id()` returns the ID of the current micro-batch as a `BIGINT`.
+-   Put it in the key of an aggregation, deduplication, sort, or window function, and Spark runs that
+    operation on one micro-batch at a time. No state carries over to the next one.
+-   The scope is the micro-batch. A key that appears in batch 0 can appear again in batch 1.
+
+## The problem
+
+A user changes status twice within a second. Both events land in the same micro-batch, and your
+`foreachBatch` function passes them to `MERGE`. If the user already exists in the target, two source
+rows match one target row and the statement fails with
+`DELTA_MULTIPLE_SOURCE_ROW_MATCHING_TARGET_ROW_IN_MERGE`. If the user is new, nothing fails.
+`MERGE` inserts both rows.
+
+You need one row per key in each micro-batch. Structured Streaming didn't support window functions,
+so the `row_number()` that picks the row had to live inside the `foreachBatch` function. The other
+route, `dropDuplicates` without an event-time column, keeps every key in state for the life of the
+query.
+
+As of December 2026, `streaming_batch_id()` is generally available. It moves that step back into the
+query, with no state to manage.
+
+## Before you begin
+
+You need the following:
+
+-   A cluster running Databricks Runtime 19 or above. On serverless compute, the Python and Scala
+    functions aren't available. Use the SQL function there.
+-   Permission to create a schema, tables, and a volume in a catalog. This guide uses `main`.
+
+Create a source table, a target table, and a volume for checkpoints:
+
+``` sql
+CREATE SCHEMA IF NOT EXISTS main.batch_id_demo;
+CREATE VOLUME IF NOT EXISTS main.batch_id_demo.checkpoints;
+
+CREATE TABLE main.batch_id_demo.user_events (
+  user_id  STRING,
+  event_id STRING,
+  status   STRING,
+  ts       TIMESTAMP
+);
+
+CREATE TABLE main.batch_id_demo.user_status (
+  user_id  STRING,
+  event_id STRING,
+  status   STRING,
+  ts       TIMESTAMP
+);
+
+INSERT INTO main.batch_id_demo.user_events VALUES
+  ('u1', 'e1', 'started',   TIMESTAMP '2026-09-03 10:00:00'),
+  ('u1', 'e1', 'completed', TIMESTAMP '2026-09-03 10:00:01'),
+  ('u2', 'e2', 'started',   TIMESTAMP '2026-09-03 10:00:02');
+```
+
+## Count rows per micro-batch
+
+Start with an aggregation, because it makes the batch boundary visible. The following query counts
+events by status and stops when it has read everything available:
+
+``` python
+from pyspark.sql.functions import count, streaming_batch_id
+
+def count_by_status():
+    query = (
+        spark.readStream.table("main.batch_id_demo.user_events")
+        .withColumn("batch_id", streaming_batch_id())
+        .groupBy("batch_id", "status")
+        .agg(count("*").alias("events"))
+        .writeStream
+        .option("checkpointLocation",
+                "/Volumes/main/batch_id_demo/checkpoints/status_counts")
+        .trigger(availableNow=True)
+        .toTable("main.batch_id_demo.status_counts")
+    )
+    query.awaitTermination()
+
+count_by_status()
+```
+
+Add a second set of events:
+
+``` sql
+INSERT INTO main.batch_id_demo.user_events VALUES
+  ('u1', 'e1', 'completed', TIMESTAMP '2026-09-03 10:05:00'),
+  ('u3', 'e3', 'started',   TIMESTAMP '2026-09-03 10:05:00'),
+  ('u3', 'e3', 'completed', TIMESTAMP '2026-09-03 10:05:01');
+```
+
+Run `count_by_status()` again, then query the result:
+
+``` sql
+SELECT batch_id, status, events
+FROM main.batch_id_demo.status_counts
+ORDER BY batch_id, status;
+```
+
+``` text
+batch_id  status     events
+--------  ---------  ------
+       0  completed       1
+       0  started         2
+       1  completed       2
+       1  started         1
+```
+
+Each run read one insert, so each insert became one micro-batch. The second run didn't add to the
+counts of the first. The query has no watermark, and nothing waits in state.
+
+The batch ID works as a key in four operations:
+
+| Operation | Where the batch ID goes |
+|---|---|
+| Aggregation | `GROUP BY streaming_batch_id(), ...` |
+| Deduplication | `SELECT DISTINCT streaming_batch_id(), ...`, or `dropDuplicates` with a batch ID column |
+| Sort | `ORDER BY streaming_batch_id(), ...`, as the leading ascending key |
+| Window function | `PARTITION BY streaming_batch_id(), ...` |
+
+## Keep the latest row per key, then MERGE
+
+Partition a window by the batch ID and the merge key, and keep the first row. The function that
+`foreachBatch` calls now contains the write and nothing else:
+
+``` python
+from pyspark.sql import Window
+from pyspark.sql.functions import col, row_number, streaming_batch_id
+
+latest_per_user = (
+    spark.readStream.table("main.batch_id_demo.user_events")
+    .withColumn(
+        "rn",
+        row_number().over(
+            Window
+            .partitionBy(streaming_batch_id(), col("user_id"))
+            .orderBy(col("ts").desc())
+        ),
+    )
+    .filter(col("rn") == 1)
+    .drop("rn")
+)
+
+def upsert(batch_df, batch_id):
+    batch_df.createOrReplaceTempView("updates")
+    batch_df.sparkSession.sql("""
+        MERGE INTO main.batch_id_demo.user_status AS t
+        USING updates AS s
+        ON t.user_id = s.user_id
+        WHEN MATCHED AND s.ts > t.ts THEN UPDATE SET *
+        WHEN NOT MATCHED THEN INSERT *
+    """)
+
+query = (
+    latest_per_user.writeStream
+    .foreachBatch(upsert)
+    .option("checkpointLocation",
+            "/Volumes/main/batch_id_demo/checkpoints/user_status")
+    .trigger(availableNow=True)
+    .start()
+)
+query.awaitTermination()
+```
+
+``` sql
+SELECT user_id, event_id, status, ts
+FROM main.batch_id_demo.user_status
+ORDER BY user_id;
+```
+
+``` text
+user_id  event_id  status     ts
+-------  --------  ---------  -------------------
+u1       e1        completed  2026-09-03 10:05:00
+u2       e2        started    2026-09-03 10:00:02
+u3       e3        completed  2026-09-03 10:05:01
+```
+
+`foreachBatch` stays, because Structured Streaming needs it to run a `MERGE`. The condition
+`s.ts > t.ts` does two jobs. An older event that arrives in a later micro-batch can't overwrite a
+newer row, and a replayed micro-batch changes nothing.
+
+## Use it in a pipeline
+
+In a Lakeflow pipeline, the SQL function works inside a streaming table:
+
+``` sql
+CREATE OR REFRESH STREAMING TABLE status_counts_pipeline AS
+SELECT
+  streaming_batch_id() AS batch_id,
+  status,
+  count(*) AS events
+FROM STREAM(main.batch_id_demo.user_events)
+GROUP BY streaming_batch_id(), status;
+```
+
+Before you run it, set the pipeline to classic compute and its `channel` to `preview`. The function is
+GA, but the docs still ask for the preview channel in pipelines. Serverless pipelines don't support it.
+
+## Choose a deduplication scope
+
+| You need | Use | State |
+|---|---|---|
+| One row per key in each micro-batch, for example before a `MERGE` | `streaming_batch_id()` in the key | None |
+| No duplicates within an event-time threshold | `dropDuplicatesWithinWatermark` | Bounded by the watermark |
+| No duplicates across the whole stream, with a small and bounded set of keys | `dropDuplicates` on the key columns | Grows with every new key |
+
+## Watch for
+
+**Batch IDs restart at 0.** A checkpoint reset starts the sequence again, so a stored batch ID is not
+unique over the life of a table. If you pass the batch ID to Delta as `txnVersion`, change `txnAppId`
+when you reset the checkpoint. Otherwise Delta treats the new batches as duplicates and skips them.
+
+**Ties are not deterministic.** `row_number()` can pick either of two rows with the same `ts`, and a
+retried micro-batch can pick the other one. Add a tiebreaker column to `ORDER BY`.
+
+**Spark must recognize the function in the key.** A derived expression such as
+`my_udf(streaming_batch_id())` hides it. So does a union or a stream-stream join between the call and
+the key. The operation then falls back to standard streaming semantics, which need state or reject the
+query. Call `streaming_batch_id()` again after the union or join.
+
+**It doesn't mix with event time.** Grouping by the batch ID and `window(ts, '5 minutes')` fails with
+`STREAMING_BATCH_ID_NOT_SUPPORTED`. So does using it as a key on input that has a watermark.
+
+**A sort with a global limit fails.** For the top rows in each micro-batch, filter on `row_number()`.
+
+**Some modes are excluded.** The function doesn't run in batch queries, real-time mode, or
+`Trigger.Continuous`.
+
+## Clean up
+
+``` sql
+DROP SCHEMA main.batch_id_demo CASCADE;
+```
+
+## References & Further Reading
+
+-   [Run per-micro-batch operations with `streaming_batch_id()`](https://learn.microsoft.com/en-us/azure/databricks/structured-streaming/streaming-batch-id)
+-   [`streaming_batch_id` function](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/functions/streaming_batch_id)
+-   [`STREAMING_BATCH_ID_NOT_SUPPORTED` error condition](https://learn.microsoft.com/en-us/azure/databricks/error-messages/streaming-batch-id-not-supported-error-class)
+-   [Deduplicate streaming records](https://learn.microsoft.com/en-us/azure/databricks/structured-streaming/deduplication)
+-   [Upsert from streaming queries using `foreachBatch`](https://learn.microsoft.com/en-us/azure/databricks/structured-streaming/delta-lake#merge-in-streaming)
+-   [December 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/december)

@@ -1,0 +1,76 @@
+---
+title: "Point one pipeline at dev and prod with parameters"
+description: "Pipeline parameters are GA. Set defaults on a Lakeflow pipeline, override them per run, and read them in SQL with named parameter syntax."
+date: "TBD"
+date-format: "DD/MM/YYYY"
+categories: [Data Engineering, Lakeflow, sql, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - lakeflow
+    - pipelines
+    - parameters
+    - materialized-views
+    - sql
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | GA | October 2026
+:::
+
+## Summary
+
+-   Define key-value defaults in the pipeline settings and override them for a single update.
+-   Read a parameter in SQL as `:name`. For a table or schema name, use `IDENTIFIER(:name)`.
+-   Named parameters work in SQL source code only. Python code reads the **Configuration** field with
+    `spark.conf.get()`.
+
+## What changed
+
+The older way to parameterize pipeline SQL is the **Configuration** field, which substitutes text with
+`${key}`. It still works, but your values share that field with Spark settings.
+
+Pipeline parameters give those values their own place. They entered Beta in May 2026 and became
+generally available on October 12, 2026. You can override them in the UI, in the Start update API, or
+on a pipeline task in a job. Job parameters are pushed down automatically, and they win over a pipeline
+task parameter with the same key.
+
+## Try it
+
+The following materialized view takes its source table and its start date from two parameters:
+
+``` sql
+-- Defaults in the pipeline settings, under Parameters:
+--   source_table  samples.wanderbricks.bookings
+--   min_check_in  2025-01-01
+
+CREATE OR REFRESH MATERIALIZED VIEW bookings_by_status AS
+SELECT
+  status,
+  count(*) AS bookings
+FROM IDENTIFIER(:source_table)
+WHERE check_in >= CAST(:min_check_in AS DATE)
+GROUP BY status;
+```
+
+Values are always strings, so cast them. A parameter without a value fails the update.
+
+## Watch for
+
+-   **Only the source changes.** The view is still created in the pipeline's default catalog and schema, so
+    a run against prod replaces the dev result. To change the target too, start the file with
+    `USE CATALOG IDENTIFIER(:target_catalog)`.
+-   **Filter a date range on one side.** A filter such as
+    `check_in >= :start_date AND check_in < :end_date` triggers a full refresh of the materialized view
+    on each update. With only the lower bound, a serverless pipeline can refresh it incrementally.
+-   **Parameters don't add parallelism.** A pipeline runs one update at a time. Inside a for-each task,
+    the concurrency is capped at 1, so ten regions run one after another.
+
+## References & Further Reading
+
+-   [Use parameters with pipelines](https://learn.microsoft.com/en-us/azure/databricks/ldp/parameters)
+-   [Pipeline task for jobs](https://learn.microsoft.com/en-us/azure/databricks/jobs/tasks/pipeline)
+-   [October 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/october)

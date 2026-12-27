@@ -2,7 +2,8 @@
 title: "Notebook Context"
 subtitle: ""
 description: "Learn about the Notebook Context Object and how you can leverage it to enhance your notebook logging and experience."
-date-modified: "10/05/2023"
+date: "2023-10-05"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [context, notebook,dbutils]
 image: Assets/notebook-context.png
@@ -24,7 +25,7 @@ This tip is part of the [Decembricks 2024 series](../../#category=Decembricks) t
 # Summary
 
 -   Get Metadata & Context on your current notebook environment
--   User Credentials (email, IPs, azuread object ids)
+-   User Credentials (email, IPs, Microsoft Entra ID object ids)
 -   Browser details & language
 -   Cluster Ids
 
@@ -45,7 +46,7 @@ dbutils.notebook.entry_point.getDbutils().notebook().getContext()
 
 dbutils.notebook.entry_point.getDbutils().notebook().getContext() \
   .notebookPath() \
-  .toString() 
+  .get() 
 ```
 
 ### Convert Context Json Object to Dictionary
@@ -54,6 +55,8 @@ dbutils.notebook.entry_point.getDbutils().notebook().getContext() \
 import json
 json.loads(dbutils.notebook.entry_point.getDbutils().notebook().getContext().toJson())
 ```
+
+On compute with standard (formerly shared) access mode, `toJson()` isn't allowed. Use [`safeToJson()`](https://kb.databricks.com/unity-catalog/pyjerror-when-using-the-tojson-method-in-standard-access-mode-compute) instead, which returns a subset of the context and needs Databricks Runtime 13.3 LTS or above.
 
 ## Scala
 
@@ -67,14 +70,13 @@ dbutils.notebook.getContext()
 
 ``` scala
 
-dbutils.notebook.getContext().notebookPath \
-  .toString() 
+dbutils.notebook.getContext().notebookPath.get
 ```
 
 ### Convert Json Object to Dictionary
 
 ``` scala
-val context = dbutils.notebook.getContext() // Returns MAP[String,String] no need to map it
+val context = dbutils.notebook.getContext().tags // Returns MAP[String,String] no need to map it
 ```
 
 ## R
@@ -90,7 +92,7 @@ ls(pattern = "^spark")
 ### Example: Get Notebook Path Property
 
 ``` r
- spark.databricks.api.url  
+ spark.databricks.notebook.path  
 ```
 
 ### Sample List of properties
@@ -201,7 +203,7 @@ Below is a sample object returned from the notebook context object (some details
 :::
 
 ::: {.callout-tip title="Capture your current notebook cell" appearance="simple"}
-See how you can use the [Notebook Context](context.qmd) to capture the [current cell of your notebook]() and leverage it in your applications and logs [here]()
+See how you can use the [Notebook Context](context.qmd) to capture the [current cell of your notebook](IpythonEvents.qmd) and leverage it in your applications and logs [here](IpythonEvents.qmd#logging-implementation)
 :::
 
 # Detail
@@ -212,7 +214,7 @@ The code snippet `dbutils.notebook.entry_point.getDbutils().notebook().getContex
 
 2.  **notebook**: This refers to the notebook module within `dbutils`, which contains methods for interacting with the notebook environment.
 
-3.  **entry_point**: The `entry_point` attribute within the notebook module refers to the starting point of the notebook execution.
+3.  **entry_point**: The `entry_point` attribute within the notebook module is the Py4J entry point, the bridge from Python to the notebook's JVM objects. On serverless compute with environment version 5 and above, Databricks replaces it and only supports a few calls, including `getDbutils().notebook().getContext()`.
 
 4.  **getDbutils**: This is a method call which returns an instance of `dbutils`.
 

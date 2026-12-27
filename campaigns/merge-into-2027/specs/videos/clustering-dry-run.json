@@ -1,0 +1,103 @@
+{
+  "slug": "clustering-dry-run",
+  "clause": "UPDATE",
+  "status": "GA",
+  "released": "December 2026",
+  "title": {
+    "eyebrow": "Liquid clustering",
+    "headline": [
+      "See the rewrite",
+      "before it runs"
+    ],
+    "sub": "Count the files before you convert a partitioned table. SQL warehouse or DBR 19 and above.",
+    "pill": "CLUSTER BY (order_date, region) DRY RUN;",
+    "seconds": 4
+  },
+  "slides": [
+    {
+      "kind": "points",
+      "side": [
+        "Old files"
+      ],
+      "heading": "Converting can rewrite 0 files, or all",
+      "seconds": 6.5,
+      "points": [
+        {
+          "title": "Files from before DBR 18.0",
+          "text": "Usually lack the partition columns.",
+          "tag": "rewritten"
+        },
+        {
+          "title": "Files from DBR 18.0 on",
+          "text": "Contain the partition columns.",
+          "tag": "kept"
+        }
+      ]
+    },
+    {
+      "kind": "visual",
+      "side": [
+        "Dry run"
+      ],
+      "heading": "It counts the files, then stops",
+      "visual": "DryRunFiles",
+      "seconds": 8.5
+    },
+    {
+      "kind": "table",
+      "side": [
+        "The",
+        "report"
+      ],
+      "heading": "Convert now, or pick a quiet window",
+      "seconds": 7,
+      "columns": [
+        "result",
+        "next step"
+      ],
+      "rows": [
+        [
+          "filesRewrite.numFiles: 0",
+          "convert, then OPTIMIZE"
+        ],
+        [
+          "filesRewrite near filesTotal",
+          "pick a quiet window"
+        ],
+        [
+          "rowTrackingBackfillNeeded: true",
+          "add time, check writers"
+        ],
+        [
+          "an error",
+          "fix the cause first"
+        ]
+      ],
+      "highlight": [
+        1
+      ]
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Second",
+        "bill"
+      ],
+      "heading": "The dry run leaves out OPTIMIZE",
+      "seconds": 9,
+      "lang": "sql",
+      "code": "-- Covered by the dry run\nALTER TABLE main.clustering_demo.orders\n  REPLACE PARTITIONED BY WITH CLUSTER BY\n  (order_date, region, customer_id);\n\n-- Not covered\nOPTIMIZE main.clustering_demo.orders;",
+      "highlight": [
+        7
+      ],
+      "note": "Keys far from the old partitions make the first OPTIMIZE large. Streams without schema tracking fail when you convert."
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Dry-run your oldest",
+      "partitioned table"
+    ],
+    "seconds": 4
+  }
+}

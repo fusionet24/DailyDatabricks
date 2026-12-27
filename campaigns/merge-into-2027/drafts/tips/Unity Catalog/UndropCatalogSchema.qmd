@@ -1,0 +1,242 @@
+---
+title: "Recover a dropped schema or catalog with UNDROP"
+description: "UNDROP now covers catalogs, schemas, and volumes as well as tables. A recovered schema comes back empty, so plan a second pass for its contents. Views never come back."
+date: "2027-01-05"
+date-format: "DD/MM/YYYY"
+categories: [Unity Catalog, governance, sql, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - unity-catalog
+    - undrop
+    - disaster-recovery
+    - governance
+    - sql
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | GA | December 2026
+:::
+
+## Summary
+
+-   `UNDROP SCHEMA` and `UNDROP CATALOG` restore a dropped container with its owner, grants, tags,
+    and properties. Both are generally available as of December 2026.
+-   They restore the container only. Recover the tables and volumes afterward, one object at a time.
+-   The window is 7 days by default. Views, functions, and models have no recovery command, so keep
+    their definitions in source control.
+
+## The problem
+
+`DROP SCHEMA ... CASCADE` removes a schema and everything in it with one statement. `UNDROP TABLE`
+can bring a table back, but only while the parent schema exists. After a cascade there is no
+parent, so the table commands have nothing to attach to.
+
+Two releases close that gap. `UNDROP VOLUME` arrived on November 7, 2026. `UNDROP CATALOG` and
+`UNDROP SCHEMA` became generally available on December 3, 2026.
+
+The commands work from the top down: catalog, then schemas, then tables and volumes. Each one
+restores a single level.
+
+## Before you begin
+
+You need the following:
+
+-   A SQL warehouse, or compute running Databricks Runtime 19 or above.
+-   A standard Unity Catalog catalog. You can't recover foreign catalogs, catalogs created from
+    OpenSharing shares, or anything in `hive_metastore`.
+-   To recover a schema, one of these: the metastore admin role, ownership of or `MANAGE` on the
+    parent catalog, or `USE CATALOG` and `CREATE SCHEMA` on the parent catalog plus ownership of or
+    `MANAGE` on the dropped schema.
+-   To recover a catalog, one of these: the metastore admin role, or `CREATE CATALOG` on the
+    metastore plus ownership of or `MANAGE` on the dropped catalog.
+
+If the dropped schema or catalog has its own managed storage location, you also need
+`CREATE MANAGED STORAGE` on the external location that covers it.
+
+## Drop and recover a schema
+
+Create a schema that you can afford to lose. It holds one table, one volume, and one view:
+
+``` sql
+CREATE SCHEMA main.undrop_demo;
+
+CREATE TABLE main.undrop_demo.orders AS
+SELECT * FROM VALUES
+  (1, 'Acme',   250.00),
+  (2, 'Globex',  99.50)
+  AS t(order_id, customer, amount);
+
+CREATE VOLUME main.undrop_demo.landing;
+
+CREATE VIEW main.undrop_demo.large_orders AS
+SELECT * FROM main.undrop_demo.orders WHERE amount > 100;
+```
+
+Drop all of it, then list the dropped schemas in the catalog and recover yours by name:
+
+``` sql
+DROP SCHEMA main.undrop_demo CASCADE;
+
+SHOW SCHEMAS DROPPED IN main;
+
+UNDROP SCHEMA main.undrop_demo;
+```
+
+If `UNDROP SCHEMA` fails with `UC_UNDROP_RESOURCE_NOT_READY`, Databricks is still processing the
+drop. Wait, then run the statement again.
+
+`SHOW SCHEMAS DROPPED` has stricter permissions than the recovery itself. You need `READ_METADATA`
+on the metastore, or ownership of or `MANAGE` on the catalog. If you own only the dropped schema,
+you can't list it, but you can still recover it by name.
+
+## Recover what was inside
+
+The schema is back and empty. List its dropped tables and volumes, then recover each one:
+
+``` sql
+SHOW TABLES DROPPED IN main.undrop_demo;
+UNDROP TABLE main.undrop_demo.orders;
+
+SHOW VOLUMES DROPPED IN main.undrop_demo;
+UNDROP VOLUME WITH ID '<volume-id>';
+```
+
+`SHOW TABLES DROPPED` is still in Public Preview.
+
+Volumes can be recovered by ID only. Copy the value from the `volume_id` column and keep the
+quotation marks, because the ID is a string literal. The files in a managed volume come back with it.
+
+Check the table:
+
+``` sql
+SELECT order_id, customer, amount FROM main.undrop_demo.orders ORDER BY order_id;
+```
+
+``` text
+order_id  customer  amount
+--------  --------  ------
+1         Acme      250.00
+2         Globex     99.50
+```
+
+The view `large_orders` is gone. Run its `CREATE VIEW` statement again.
+
+For a schema with more than a few tables, loop over the list in a notebook. The following code
+recovers the latest version of each managed table by ID. By ID matters here: `UNDROP TABLE` with a
+name looks for the most recently dropped table that *you* own, which isn't enough when you are an
+admin restoring someone else's work.
+
+``` python
+from pyspark.sql import functions as F
+
+dropped = spark.sql("SHOW TABLES DROPPED IN main.undrop_demo")
+display(dropped)
+
+# deletedAt is a string that starts with yyyy-MM-dd, so the maximum is the latest drop.
+latest = (
+    dropped.filter("lower(tableType) = 'managed'")
+    .groupBy("tableName")
+    .agg(F.max_by("tableId", "deletedAt").alias("table_id"))
+)
+
+for row in latest.collect():
+    spark.sql(f"UNDROP TABLE WITH ID '{row.table_id}'")
+```
+
+Review the list before you run the loop. It includes tables that someone dropped on purpose earlier
+in the window. Recover external tables and materialized views separately, because the filter skips
+them.
+
+## Handle a name that is already taken
+
+A scheduled job that runs `CREATE SCHEMA IF NOT EXISTS` can recreate the schema before anyone
+notices the drop. `UNDROP SCHEMA` then fails with `UC_UNDROP_RESOURCE_NAME_ALREADY_EXISTS`.
+
+If the replacement already holds data that you want, rename it in Catalog Explorer first. SQL has
+no statement to rename a schema or a catalog.
+
+If the replacement is empty, drop it and recover the original by ID. This example uses a schema named
+`finance`:
+
+``` sql
+-- RESTRICT is the default. It refuses to drop a schema that has anything in it.
+DROP SCHEMA main.finance RESTRICT;
+
+SHOW SCHEMAS DROPPED IN main;
+UNDROP SCHEMA WITH ID '<id-of-the-original-schema>';
+```
+
+Don't recover by name here. A name resolves to the most recent drop, which is now the empty
+replacement.
+
+## Recover a whole catalog
+
+A dropped catalog adds one more level. This example recovers a catalog named `sales` and two of its
+schemas:
+
+``` sql
+SHOW CATALOGS DROPPED;
+UNDROP CATALOG sales;
+
+SHOW SCHEMAS DROPPED IN sales;
+UNDROP SCHEMA sales.default;
+UNDROP SCHEMA sales.orders;
+```
+
+`SHOW CATALOGS DROPPED` needs `READ_METADATA` on the metastore. Metastore admins have it, and owning
+the dropped catalog isn't enough.
+
+Keep the order. `SHOW SCHEMAS DROPPED IN sales` fails until the catalog exists again. The `default`
+schema stays dropped until you recover it, but Databricks recreates `information_schema` for you.
+Then recover the tables and volumes in each schema as before.
+
+## What comes back
+
+| Dropped object | Command | Identify it by |
+|---|---|---|
+| Catalog | `UNDROP CATALOG` | Name or ID |
+| Schema | `UNDROP SCHEMA` | Name or ID |
+| Managed or external table | `UNDROP TABLE` | Name or ID |
+| Managed or external volume | `UNDROP VOLUME` | ID only |
+| Materialized view or streaming table from a pipeline that still exists | `UNDROP MATERIALIZED VIEW` or `UNDROP TABLE` | Name or ID |
+| Materialized view or streaming table created with Databricks SQL | None | Recreate it |
+| View, function, or model | None | Recreate it |
+
+## Watch for
+
+**The window isn't always 7 days.** Anyone who owns a catalog or schema, or has `MANAGE` on it, can
+set the recovery period to between 7 and 30 days, or to 0, which turns recovery off. The setting is
+in Public Preview and needs Databricks Runtime 17.3 or above. It applies only to later drops, so set
+it before you need it:
+
+``` sql
+ALTER CATALOG main RETAIN DROPPED TO 30 DAYS;
+
+-- Look for the Recovery Period Hours row.
+DESCRIBE CATALOG EXTENDED main;
+```
+
+**A catalog drop uses the catalog's window.** If a schema goes down with `DROP CATALOG ... CASCADE`,
+the catalog's recovery period applies, even if the schema has its own.
+
+**Tables come back without their keys.** `UNDROP TABLE` doesn't restore primary and foreign key
+constraints. Add them again.
+
+**Recovery is best effort.** `UNDROP` checks resource quotas, storage location conflicts, and
+workspace bindings when you run it. Run it from a workspace that has a read-write binding to the
+catalog.
+
+## References & Further Reading
+
+-   [`UNDROP SCHEMA`](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/sql-ref-syntax-ddl-undrop-schema)
+-   [`UNDROP CATALOG`](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/sql-ref-syntax-ddl-undrop-catalog)
+-   [`UNDROP VOLUME`](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/sql-ref-syntax-ddl-undrop-volume)
+-   [`UNDROP TABLE`](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/sql-ref-syntax-ddl-undrop-table)
+-   [Object storage lifecycle in Unity Catalog](https://learn.microsoft.com/en-us/azure/databricks/data-governance/unity-catalog/object-storage-lifecycle)
+-   [Configure the recovery period](https://learn.microsoft.com/en-us/azure/databricks/tables/managed#configure-the-recovery-period)
+-   [December 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/december)
+-   [November 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/november)

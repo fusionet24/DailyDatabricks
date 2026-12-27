@@ -1,7 +1,8 @@
 ---
 title: "Group timestamps into buckets of any width"
 description: "The new time_bucket function rounds a timestamp down to a fixed-width window of your choosing, aligned to an origin you set. Use it when date_trunc's calendar units don't fit."
-date-modified: "11/09/2026"
+date: "2026-09-11"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [Data Engineering, sql, time-series]
 toc: true
@@ -152,7 +153,7 @@ between periods, so state the origin explicitly and keep it in one place.
 | A grid that starts at an offset you choose | `time_bucket` |
 
 `time_bucket` with a default origin and a one-unit interval matches `date_trunc` for
-seconds, minutes, hours, days, and months. Prefer `date_trunc` there. It reads better, and
+seconds, minutes, hours, days, and months in UTC. Prefer `date_trunc` there. It reads better, and
 it handles weeks, which start on a Monday rather than at the epoch.
 
 ## Watch for

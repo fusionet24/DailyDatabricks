@@ -1,0 +1,198 @@
+---
+title: "Make LIKE and substring searches skip files"
+description: "Search optimization is GA for Unity Catalog managed tables. Enable it per column, and LIKE, ILIKE, and contains filters skip files that can't match."
+date: "2027-01-12"
+date-format: "DD/MM/YYYY"
+categories: [Performance, Unity Catalog, sql, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - search-optimization
+    - performance
+    - unity-catalog
+    - predictive-optimization
+    - sql
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | GA | December 2026
+:::
+
+## Summary
+
+-   Run `ALTER TABLE ... ALTER COLUMN ... ENABLE SEARCH OPTIMIZATION` on a text column. Existing `LIKE`, `ILIKE`, and `contains` filters can then skip files, with no query changes.
+-   Patterns must be constants. Substrings need at least 5 characters, and whole words need at least 3.
+-   `CREATE SEARCH INDEX`, `search`, and `isearch` are deprecated. Drop the old indexes and enable search optimization instead.
+
+## The problem
+
+Someone pastes a request ID into a chat and asks what happened to it. You write
+`WHERE message LIKE '%550e8400%'` against the log table and wait. Clustering by timestamp narrows
+the range, but every file inside that range still gets scanned for one string.
+
+Databricks had an answer to this in preview: full-text search indexes that you created with
+`CREATE SEARCH INDEX`. That syntax is now deprecated. As of December 2026, its replacement is
+generally available: you switch on search optimization for a column, and predictive optimization
+builds and maintains whatever structures it needs.
+
+## Before you begin
+
+You need the following:
+
+-   Compute running Databricks Runtime 19 or above.
+-   A Unity Catalog managed table, Delta or Iceberg. Streaming tables, materialized views, and shallow clones don't qualify.
+-   Row tracking and predictive optimization enabled on the table. Predictive optimization is on by default, and a table inherits the setting from its schema, catalog, or account.
+-   Partitioning, liquid clustering with clustering columns, or `CLUSTER BY AUTO` on the table.
+-   `SELECT` and `MODIFY` on the table, plus `USE SCHEMA` and `USE CATALOG` on its parents.
+
+The column must be a `STRING`, `VARIANT`, `STRUCT`, `ARRAY`, or `MAP`. A `STRING` column must use
+the `UTF8_BINARY` collation.
+
+## Enable it on a column
+
+If predictive optimization is on for the catalog, the following statements create a log table that
+meets the requirements. They also load three rows:
+
+``` sql
+CREATE SCHEMA IF NOT EXISTS main.search_demo;
+
+CREATE TABLE main.search_demo.app_logs (
+  event_time TIMESTAMP,
+  message    STRING
+)
+CLUSTER BY (event_time)
+TBLPROPERTIES ('delta.enableRowTracking' = 'true');
+
+INSERT INTO main.search_demo.app_logs VALUES
+  (TIMESTAMP '2026-12-17 09:00:00', 'admin login succeeded'),
+  (TIMESTAMP '2026-12-17 09:01:00', 'login by admin succeeded'),
+  (TIMESTAMP '2026-12-17 09:02:00', 'login failed for administrator');
+```
+
+Each statement enables one search mode on one column. A column can have both modes:
+
+``` sql
+-- SUBSTRING is the default mode.
+ALTER TABLE main.search_demo.app_logs
+  ALTER COLUMN message ENABLE SEARCH OPTIMIZATION;
+
+ALTER TABLE main.search_demo.app_logs
+  ALTER COLUMN message ENABLE SEARCH OPTIMIZATION WORD;
+```
+
+Both statements return right away, and the build happens in the background. Until it finishes,
+queries return correct results without acceleration.
+
+To check progress, run `DESCRIBE TABLE EXTENDED main.search_demo.app_logs` and look for the
+`# Indexes` section. Then run `DESCRIBE INDEX` with a full name from that section. A
+`Staleness Percentage` of `0` means the index is up to date. Databricks decides which structures to
+build, if any, and the section appears only when the table has an index. Don't expect a three-row
+demo to show a speedup. The gain comes on a large table
+where the pattern appears in a small fraction of the files.
+
+## Choose substring or word
+
+`SUBSTRING` accelerates `search_substring`, `contains`, `startswith`, `endswith`, `LIKE`, and
+`ILIKE`. `WORD` accelerates `search_word`. The two functions answer different questions, and the
+following query shows where they disagree:
+
+``` sql
+SELECT
+  message,
+  search_substring(message, 'admin', 'login') AS substring_match,
+  search_word(message, 'admin', 'login')      AS word_match,
+  search_word(message, 'admin login')         AS phrase_match
+FROM main.search_demo.app_logs
+ORDER BY event_time;
+```
+
+``` text
+message                         substring_match  word_match  phrase_match
+------------------------------  ---------------  ----------  ------------
+admin login succeeded           true             true        true
+login by admin succeeded        true             true        false
+login failed for administrator  true             false       false
+```
+
+Separate arguments must all match, in any order. A single argument with two words must match as a
+contiguous phrase. `administrator` contains the substring `admin`, but not the word.
+
+Both functions are case-sensitive by default. To ignore case, add `case => 'insensitive'`.
+
+## Check that your filters qualify
+
+Enabling the feature doesn't cover every text filter. Compare your existing queries with this table:
+
+| Filter | Can be accelerated | Why |
+|---|---|---|
+| `message LIKE '%connection refused%'` | Yes, by `SUBSTRING` | The literal part has at least 5 characters |
+| `contains(message, '4021')` | No | 4 characters is below the `SUBSTRING` minimum |
+| `search_word(message, '404')` | Yes, by `WORD` | Words need at least 3 characters |
+| `contains(message, other_column)` | No | The pattern isn't a constant |
+| Any filter on a time travel, change data feed, or streaming read | No | These reads are never accelerated |
+
+Short codes are the trap. A filter such as `LIKE '%404%'` keeps working and keeps scanning. If the
+code appears as a separate word, enable `WORD` and rewrite the filter as `search_word`.
+
+## Replace a full-text search index
+
+If you already use `CREATE SEARCH INDEX`, look up what each index covers before you drop it. In the
+following statements, replace the schema, `logs`, and `log_idx` with your own names:
+
+``` sql
+USE CATALOG main;
+USE SCHEMA your_schema;
+
+DESCRIBE TABLE EXTENDED logs;   -- lists indexes under "# Indexes"
+DESCRIBE INDEX log_idx;         -- note Columns and Tokenizer
+
+DROP INDEX IF EXISTS log_idx;
+ALTER TABLE logs ALTER COLUMN message ENABLE SEARCH OPTIMIZATION SUBSTRING;
+```
+
+Use `SUBSTRING` to replace an `ngram` tokenizer and `WORD` to replace a `split` tokenizer. Drop only
+indexes that have a `Tokenizer` property. Vector indexes appear in the same list.
+
+Then replace the deprecated functions. A `search` call with `mode => 'word'` matches the words of
+one string in any order. `search_word` reads the same string as a phrase, so pass each word as its
+own argument.
+
+## Watch for
+
+**Turning off predictive optimization stops maintenance without a warning.** Search optimization
+stays enabled, falls further behind as the table changes, and queries scan more data. The setting is
+inherited, so a change on the schema, catalog, or account has the same effect.
+
+**Row filters and column masks rule it out.** On a table that has either, the `ENABLE` statement
+fails. An attribute-based access control (ABAC) policy on the schema or catalog is quieter: creating
+the policy succeeds, and queries on the table are no longer accelerated.
+
+**Dynamic views can leak.** Suppose a view over an optimized table hides rows with `is_member()`. A
+user of that view can read the query profile to tell whether the hidden rows contain a search term.
+To hide rows, use a row filter and accept the loss of acceleration.
+
+**Tables over 1 TB need a date.** Above that size, the table must be partitioned or clustered by a
+`DATE`, `TIMESTAMP`, or `TIMESTAMP_NTZ` column.
+
+**A table can have 10 indexes.** Each combination of column and mode counts as one, and so do vector
+indexes.
+
+**Maintenance is billed.** It runs on serverless compute. Look for `REFRESH_INDEX` operations in
+`system.storage.predictive_optimization_operations_history`, where `table_name` holds the index name.
+
+**Clones start without it.** Cloning doesn't copy search optimization. To rename an optimized column,
+disable search optimization on the column first.
+
+To clean up, run `DROP SCHEMA main.search_demo CASCADE`.
+
+## References & Further Reading
+
+-   [Search optimization for Unity Catalog managed tables](https://learn.microsoft.com/en-us/azure/databricks/optimizations/search-optimization)
+-   [Full-text search indexes (deprecated)](https://learn.microsoft.com/en-us/azure/databricks/optimizations/full-text-search-indexes)
+-   [`search_substring` function](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/functions/search_substring)
+-   [`search_word` function](https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/functions/search_word)
+-   [Predictive optimization system table reference](https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/predictive-optimization)
+-   [December 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/december)

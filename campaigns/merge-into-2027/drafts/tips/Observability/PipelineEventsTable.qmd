@@ -1,0 +1,85 @@
+---
+title: "Find the latest error of every pipeline with one query"
+description: "system.lakeflow.pipeline_events is GA. It holds event log entries for every Lakeflow pipeline in the region and keeps them after a pipeline is deleted. Update queries that use the preview path."
+date: "TBD"
+date-format: "DD/MM/YYYY"
+categories: [Observability, Lakeflow, sql, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - lakeflow
+    - pipelines
+    - system-tables
+    - monitoring
+    - observability
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | GA | December 2026
+:::
+
+## Summary
+
+-   `system.lakeflow.pipeline_events` collects event log entries from all pipelines and workspaces in a
+    region. On Azure, every region except `jioindiawest` has it.
+-   Rows stay after the pipeline is deleted. The free retention period is 395 days.
+-   Move queries off the Beta path, `system.lakeflow_pipeline_events_preview.pipeline_events`.
+
+## What changed
+
+Each Lakeflow pipeline writes its own event log. By default, that log is a hidden Delta table that
+only the pipeline's run-as user can query. To answer a question about 40 pipelines, you had to read
+40 logs.
+
+The `pipeline_events` system table puts those entries in one place. It entered Beta in August 2026
+under a preview schema. On December 14, 2026, it became generally available as
+`system.lakeflow.pipeline_events`, next to the other Lakeflow system tables. The preview path still
+returns the same data.
+
+## Try it
+
+The following query returns the most recent error of each pipeline that logged one in the last 7 days:
+
+``` sql
+SELECT
+  workspace_id,
+  pipeline_id,
+  origin.pipeline_name            AS pipeline_name,
+  event_time,
+  message,
+  error.exceptions[0].error_class AS error_class,
+  error.exceptions[0].sql_state   AS sql_state
+FROM system.lakeflow.pipeline_events
+WHERE level = 'ERROR'
+  AND event_time >= current_timestamp() - INTERVAL 7 DAYS
+QUALIFY ROW_NUMBER() OVER (
+  PARTITION BY workspace_id, pipeline_id
+  ORDER BY event_time DESC
+) = 1
+ORDER BY event_time DESC;
+```
+
+Records typically arrive within 5 minutes, so the query also works as the source of a Databricks SQL
+alert.
+
+## Watch for
+
+-   **The column names differ from `event_log()`.** The event time is in `event_time` instead of
+    `timestamp`. `details` is a `VARIANT` instead of a JSON string, so cast what you read, for example
+    `details:flow_progress.metrics.num_output_rows::BIGINT`.
+-   **Row counts mean two things.** Streaming flows report `num_output_rows` per micro-batch on
+    `RUNNING` events. Materialized views report the table's total row count on `COMPLETED` events. To
+    measure throughput, filter on the `RUNNING` status before you sum.
+-   **Access starts with account admins.** Everyone else needs a grant on the system table, or can
+    query `system.lakeflow_by_principal.pipeline_events` on Databricks Runtime 19 or above. That view
+    returns only rows for pipelines that you have permission to see.
+
+## References & Further Reading
+
+-   [Pipeline events system table reference](https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/pipeline-events)
+-   [Monitor and query events, with an importable dashboard](https://learn.microsoft.com/en-us/azure/databricks/ldp/monitor-and-query-events)
+-   [Pipeline event log schema](https://learn.microsoft.com/en-us/azure/databricks/ldp/monitor-event-log-schema)
+-   [December 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/december)

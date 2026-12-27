@@ -2,7 +2,8 @@
 title: "Getting Started with Brickster: R for Databricks"
 subtitle: "Connect to Databricks from R using the brickster package"
 description: "Learn how to use the brickster R package to connect to Databricks, explore Unity Catalog, run SQL queries, and analyse data with dplyr."
-date-modified: "02/25/2026"
+date: "2026-02-18"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [brickster, R, Tutorials]
 toc: true
@@ -154,7 +155,7 @@ Unity Catalog organises data in a three-level namespace: **catalog** > **schema*
 catalogs <- db_uc_catalogs_list()
 ```
 
-This returns a list of all catalogs you have access to. You should see at least `main` (the default) and `samples` (Databricks sample data).
+This returns a list of all catalogs you have access to. You should see at least `samples` (Databricks sample data) and `system` (Databricks system tables).
 
 ::: {.callout-note title="Output: db_uc_catalogs_list()" collapse="true"}
 ```{r}
@@ -231,8 +232,8 @@ cluster_id <- Sys.getenv("DATABRICKS_CLUSTER_ID")
 
 db_libs_install(
   cluster_id = cluster_id,
-  libraries = list(
-    list(cran = list(package = "dplyr"))
+  libraries = libraries(
+    lib_cran(package = "dplyr")
   )
 )
 
@@ -541,7 +542,7 @@ dbWriteTable(
 )
 ```
 
-For larger datasets, brickster stages the data as Parquet in a Unity Catalog volume before loading it. You need to specify a staging volume:
+For larger datasets, brickster stages the data as Parquet in a Unity Catalog volume before loading it. You need to specify a staging volume and have the `arrow` package installed:
 
 ```{r}
 #| eval: false

@@ -2,7 +2,8 @@
 title: "Undropping Managed Tables"
 subtitle: "INVALID_STATE.RESTORATION_PERIOD_EXPIRED"
 description: "Learn how to address the INVALID_STATE.RESTORATION_PERIOD_EXPIRED error in Databricks SQL when attempting to undrop a table within the 7-day restoration period. Discover techniques using SHOW TABLES DROPPED and table IDs to troubleshoot and resolve table restoration issues in your Unity Catalog environment."
-date-modified: "05/14/2023"
+date: "2023-05-14"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [unity, errors,sql]
 toc:  true
@@ -37,7 +38,7 @@ tags:
 
 ![](Assets/InvalidStateError.png)
 
-When working with data in Databricks, particularly with the Unity Catalog managed tables, users may encounter the `INVALID_STATE.RESTORATION_PERIOD_EXPIRED` error. This error suggests an attempt to recover a table that was deleted more than 7 days ago, exceeding the maximum restorable period supported by Databricks. However, may not always be the case.
+When working with data in Databricks, particularly with the Unity Catalog managed tables, users may encounter the `INVALID_STATE.RESTORATION_PERIOD_EXPIRED` error. This error suggests an attempt to recover a table that was deleted more than 7 days ago, exceeding the default restorable period in Databricks. However, may not always be the case.
 
 ::: {.callout-warning title="Key Info" appearance="simple"}
 This post won't help you address tables that were dropped after the 7 day restoration period. It will help with errors within that 7 day window
@@ -45,7 +46,7 @@ This post won't help you address tables that were dropped after the 7 day restor
 
 The `INVALID_STATE.RESTORATION_PERIOD_EXPIRED` error occurs under the following conditions:
 
--   Time Limit Exceeded: The primary reason is attempting to undrop a table after the 7-day restoration window has closed.
+-   Time Limit Exceeded: The primary reason is attempting to undrop a table after the restoration window has closed. The window is 7 days by default. You can now [configure it](https://docs.databricks.com/aws/en/tables/managed#configure-the-recovery-period) for a catalog or schema (Public Preview), but a new window only applies to tables dropped after you set it.
 
 -   Recreated Table: If a table with the same name has been recreated after being dropped, it can complicate the restoration process.
 
@@ -59,7 +60,7 @@ To effectively resolve the `INVALID_STATE.RESTORATION_PERIOD_EXPIRED` error, fol
 
 1.  Verify the Restoration Window
 
-First, ensure that the table was dropped within the last 7 days. If the table was dropped earlier, it cannot be recovered using the UNDROP command.
+First, ensure that the table was dropped within the last 7 days, or within the period configured on its schema or catalog. If the table was dropped earlier, it cannot be recovered using the UNDROP command.
 
 2.  Use SHOW TABLES DROPPED
 

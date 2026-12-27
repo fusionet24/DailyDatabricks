@@ -1,0 +1,135 @@
+{
+  "slug": "lakehouse-rt",
+  "clause": "UPDATE",
+  "status": "Public Preview",
+  "released": "December 2026",
+  "title": {
+    "eyebrow": "Lakehouse Real-Time",
+    "headline": [
+      "Fast reads,",
+      "or an error"
+    ],
+    "sub": "Real-Time SQL warehouses serve sub-second reads, and return an error for queries past their limits."
+  },
+  "slides": [
+    {
+      "kind": "table",
+      "side": [
+        "What it",
+        "accepts"
+      ],
+      "heading": "No writes, no jobs, no external tables",
+      "columns": [
+        "workload",
+        "Real-Time warehouse"
+      ],
+      "rows": [
+        [
+          "Selective SELECTs, high concurrency",
+          "yes"
+        ],
+        [
+          "Unity Catalog managed tables",
+          "yes, read in place"
+        ],
+        [
+          "Row filters, column masks, ABAC",
+          "yes"
+        ],
+        [
+          "External and Delta Sharing tables",
+          "no"
+        ],
+        [
+          "Tables in default storage",
+          "no"
+        ],
+        [
+          "Writes, job tasks, and Genie",
+          "no"
+        ]
+      ],
+      "highlight": [
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "kind": "points",
+      "side": [
+        "Side",
+        "by side"
+      ],
+      "heading": "You can't convert an existing warehouse",
+      "points": [
+        {
+          "title": "Create a SQL warehouse of type Real-Time",
+          "text": "Compute > SQL Warehouses > Create SQL Warehouse. It's serverless.",
+          "tag": "Step 1"
+        },
+        {
+          "title": "Run the same queries on both",
+          "text": "Keep your current warehouse as the baseline.",
+          "tag": "Step 2"
+        },
+        {
+          "title": "Compare p50 and p90 latency",
+          "text": "The query history system table has both warehouses.",
+          "tag": "Step 3"
+        }
+      ],
+      "note": "Not available in all regions or with a compliance security profile. Admins control the Lakehouse RT preview toggle."
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Measure",
+        "latency"
+      ],
+      "heading": "Both warehouses in one result",
+      "lang": "sql",
+      "code": "SELECT\n  compute.warehouse_id,\n  count(*) AS queries,\n  percentile(total_duration_ms, 0.5) AS p50_ms,\n  percentile(total_duration_ms, 0.9) AS p90_ms\nFROM system.query.history\nWHERE compute.warehouse_id IN ('<current-id>', '<rt-id>')\n  AND execution_status = 'FINISHED'\n  AND start_time >= current_timestamp() - INTERVAL 1 DAY\nGROUP BY compute.warehouse_id;",
+      "highlight": [
+        4,
+        5
+      ],
+      "note": "You need SELECT on system.query.history. Records can take an hour to arrive."
+    },
+    {
+      "kind": "points",
+      "side": [
+        "What",
+        "fails"
+      ],
+      "heading": "Errors to expect after a move",
+      "points": [
+        {
+          "title": "Slow queries",
+          "text": "The timeout is 1 minute by default and 2 minutes at most.",
+          "tag": "1 min"
+        },
+        {
+          "title": "Queries that list too many files",
+          "text": "By default, more than 10,000 files after pruning is an error.",
+          "tag": "10,000"
+        },
+        {
+          "title": "Drivers that connect over Thrift",
+          "text": "SQLSTATE KP001. JDBC versions below 3.4.5 need UseThriftClient=0."
+        },
+        {
+          "title": "ODBC drivers",
+          "text": "The Simba Spark and Databricks ODBC drivers aren't supported."
+        }
+      ]
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Measure p50 and p90",
+      "before you move"
+    ],
+    "code": "percentile(total_duration_ms, 0.9) AS p90_ms"
+  }
+}

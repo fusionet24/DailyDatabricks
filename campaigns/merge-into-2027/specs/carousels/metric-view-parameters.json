@@ -1,0 +1,100 @@
+{
+  "slug": "metric-view-parameters",
+  "clause": "UPDATE",
+  "status": "GA",
+  "released": "November 2026",
+  "title": {
+    "eyebrow": "Metric views",
+    "headline": [
+      "Stop copying",
+      "metric views"
+    ],
+    "sub": "Make the size of a rolling window a parameter. Each query passes its own number.",
+    "pill": "sales_metrics(window_size => 28)"
+  },
+  "slides": [
+    {
+      "kind": "compare",
+      "side": [
+        "One",
+        "number"
+      ],
+      "heading": "Two definitions, one number apart",
+      "lang": "yaml",
+      "left": {
+        "label": "Team A",
+        "code": "window:\n  - order: order_date\n    range: trailing 7 day inclusive\n    semiadditive: last",
+        "caption": "One team reads a 7-day rolling total"
+      },
+      "right": {
+        "label": "Team B",
+        "code": "window:\n  - order: order_date\n    range: trailing 28 day inclusive\n    semiadditive: last",
+        "caption": "The other wants 28 days, so you copied it"
+      }
+    },
+    {
+      "kind": "code",
+      "side": [
+        "In the",
+        "YAML"
+      ],
+      "heading": "Give the number a name and a default",
+      "lang": "yaml",
+      "code": "parameters:\n  - name: window_size\n    data_type: int\n    default: 3\n\nmeasures:\n  - name: rolling_sales\n    expr: SUM(amount)\n    window:\n      - order: order_date\n        range: trailing window_size day inclusive\n        semiadditive: last",
+      "highlight": [
+        2,
+        4,
+        11
+      ]
+    },
+    {
+      "kind": "compare",
+      "side": [
+        "In the",
+        "query"
+      ],
+      "heading": "Same metric view, two window sizes",
+      "lang": "sql",
+      "left": {
+        "label": "Default",
+        "code": "SELECT order_date, MEASURE(rolling_sales) AS rolling\nFROM main.metric_demo.sales_metrics\nGROUP BY order_date;",
+        "caption": "December 4: 920, the total of 3 days"
+      },
+      "right": {
+        "label": "Override",
+        "code": "SELECT order_date, MEASURE(rolling_sales) AS rolling\nFROM main.metric_demo.sales_metrics(window_size => 2)\nGROUP BY order_date;",
+        "caption": "December 4: 720, the total of 2 days"
+      },
+      "note": "Needs a SQL warehouse or Databricks Runtime 18.2 and above."
+    },
+    {
+      "kind": "points",
+      "side": [
+        "Three",
+        "limits"
+      ],
+      "heading": "Parameters rule out materialization",
+      "points": [
+        {
+          "title": "Pre-computed results need their own view",
+          "text": "You can't materialize a metric view with parameters. Keep the two separate."
+        },
+        {
+          "title": "Callers can't change the unit",
+          "text": "Only the number is a parameter. day or month stays fixed in the YAML."
+        },
+        {
+          "title": "trailing skips the current day by default",
+          "text": "trailing 7 day covers the 7 days before each date. Add inclusive to count it."
+        }
+      ]
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Merge the views that",
+      "differ by one number"
+    ],
+    "code": "range: trailing window_size day inclusive"
+  }
+}

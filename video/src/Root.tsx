@@ -17,6 +17,7 @@ import { DeltaRSVideo } from "./DeltaRSVideo";
 import { LogoRevealVideo } from "./LogoRevealVideo";
 import { EndCardGenerator } from "./EndCardGenerator";
 import { VideoThumbnail } from "./VideoThumbnail";
+import { CampaignCompositions } from "./campaign/compositions";
 import {
   VIDEO_CONFIG,
   CAROUSEL_CONFIG,
@@ -189,6 +190,7 @@ export const RemotionRoot: React.FC = () => {
           showCode: false,
         }}
       />
+      <CampaignCompositions />
     </>
   );
 };

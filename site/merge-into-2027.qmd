@@ -1,0 +1,41 @@
+---
+title: "#MergeInto2027: a Databricks release a day"
+description: "Thirty Databricks releases from the last quarter of 2026, one a day through January 2027. Each one tells you what to insert, update, or delete."
+date: "2027-01-01"
+date-format: "DD/MM/YYYY"
+draft: false
+listing:
+  id: merge-into-2027
+  contents: tips
+  include:
+    categories: merge-into-2027
+  type: table
+  sort: "date desc"
+  categories: false
+  sort-ui: false
+  filter-ui: true
+  field-display-names:
+    title: "Release"
+    date: "Posted"
+  fields: [date, title, description]
+---
+
+Databricks published more than 400 release notes between October and December 2026. You don't need
+all of them. You need to know which ones change your work.
+
+This series treats the quarter as a source table, and what you already know as the target:
+
+``` sql
+MERGE INTO your_2027 AS t
+USING databricks_q4_2026 AS s
+ON t.feature = s.feature
+WHEN MATCHED AND s.retired THEN DELETE  -- going away: stop using it
+WHEN MATCHED THEN UPDATE SET *          -- changed: relearn it
+WHEN NOT MATCHED THEN INSERT *;         -- new: add it to your toolkit
+```
+
+Every post carries one of the three clauses, so you can tell from the first line whether to learn
+something, relearn something, or remove something.
+
+::: {#merge-into-2027}
+:::

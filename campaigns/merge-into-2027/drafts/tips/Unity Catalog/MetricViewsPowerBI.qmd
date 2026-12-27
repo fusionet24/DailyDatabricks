@@ -1,0 +1,92 @@
+---
+title: "Publish a metric view to Power BI without losing measures"
+description: "Metric views publish to Power BI as semantic models, with eligible measures converted to DAX. A measure is dropped if it reads a column that you didn't declare as a field."
+date: "TBD"
+date-format: "DD/MM/YYYY"
+categories: [Unity Catalog, sql, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - unity-catalog
+    - metric-views
+    - power-bi
+    - semantic-model
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN NOT MATCHED THEN INSERT` | GA | December 2026
+:::
+
+## Summary
+
+-   Publish a Unity Catalog metric view to Power BI as a semantic model. Eligible measures become
+    DAX measures.
+-   Declare every column that a measure reads under `fields`. Otherwise the measure is dropped.
+-   DirectQuery keeps Unity Catalog access controls. Import doesn't.
+
+## What changed
+
+Power BI can't send `MEASURE()` in the queries it generates from a semantic model, so it can't ask
+Databricks to evaluate a metric view measure. To get the same number in a report, you wrote a native
+SQL query, added a wrapper view, or rebuilt the measure by hand.
+
+Publishing converts each eligible measure to DAX and points the model at the metric view. It arrived
+in Beta on November 30, 2026, and became generally available on December 8.
+
+## Try it
+
+The following code copies a sample table, because the publishing docs exclude the `samples` catalog.
+The metric view is ready to publish, because both measures read only columns listed under `fields`:
+
+``` sql
+CREATE SCHEMA IF NOT EXISTS main.metrics_demo;
+
+CREATE OR REPLACE TABLE main.metrics_demo.orders AS
+SELECT * FROM samples.tpch.orders;
+
+CREATE OR REPLACE VIEW main.metrics_demo.order_metrics
+WITH METRICS
+LANGUAGE YAML
+AS $$
+version: 1.1
+source: main.metrics_demo.orders
+fields:
+  - name: order_month
+    expr: DATE_TRUNC('MONTH', o_orderdate)
+  # The measures read these two columns. Remove either one and a measure is dropped.
+  - name: o_totalprice
+    expr: o_totalprice
+  - name: o_custkey
+    expr: o_custkey
+measures:
+  - name: total_revenue
+    expr: SUM(o_totalprice)
+  - name: revenue_per_customer
+    expr: SUM(o_totalprice) / COUNT(DISTINCT o_custkey)
+$$;
+```
+
+In Catalog Explorer, open the metric view and select **Publish to Power BI workspace**. You need
+Premium, Premium Per User, or Fabric capacity in Power BI, with the XMLA endpoint set to
+**Read Write**.
+
+## Watch for
+
+-   **Jobs don't repair missing inputs.** In Catalog Explorer, **Fix and publish** adds the missing
+    fields to the metric view, if you have permission to edit it. A Power BI task in a job drops the
+    measure instead, so publish by hand first.
+-   **Import mode copies the data out of governance.** Unity Catalog row filters, masks, and grants
+    don't apply to the imported copy. The model is also empty until you refresh it in Power BI.
+-   **Edits to published measures in Power BI don't last.** Each publish resets them. Measures that you
+    add in Power BI are kept.
+-   **Year-to-date measures are dropped.** So is any measure with more than one window specification.
+
+## References & Further Reading
+
+-   [Connect metric views to Power BI](https://learn.microsoft.com/en-us/azure/databricks/partners/bi/power-bi/publish-metric-views)
+-   [Publish to the Power BI service](https://learn.microsoft.com/en-us/azure/databricks/partners/bi/power-bi/service)
+-   [Metric view YAML syntax reference](https://learn.microsoft.com/en-us/azure/databricks/uc-semantics/metric-views/yaml-reference)
+-   [December 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/december)

@@ -1,0 +1,84 @@
+---
+title: "Start a job when its upstream jobs finish, across workspaces"
+description: "Job completion triggers start a Lakeflow job after up to 10 upstream jobs complete, including jobs in other workspaces. You configure the dependency on the downstream job."
+date: "TBD"
+date-format: "DD/MM/YYYY"
+categories: [Data Engineering, Lakeflow, jobs, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - lakeflow-jobs
+    - triggers
+    - orchestration
+    - cross-workspace
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN NOT MATCHED THEN INSERT` | Beta | November 2026
+:::
+
+## Summary
+
+-   A job completion trigger starts a job after 1 to 10 upstream jobs complete.
+-   Upstream jobs can run in any workspace attached to the same Unity Catalog metastore. You don't
+    change them.
+-   With several upstream jobs, the trigger waits for all of them. It doesn't match completions by
+    date.
+
+## What changed
+
+The `Run Job` task starts another job in the same workspace, and the calling job owns the
+dependency. That doesn't help when the upstream job belongs to another team or another workspace.
+
+Since November 3, 2026, you can declare the dependency on the downstream job instead. Job completion
+triggers are in Beta. A workspace admin must enable **Job Completion Triggers** on the **Previews**
+page in the downstream workspace and in every upstream workspace.
+
+## Try it
+
+The following bundle job starts after two jobs in different workspaces have both succeeded. Replace
+the workspace and job IDs with your own.
+
+``` yaml
+# resources/sales_report.job.yml
+resources:
+  jobs:
+    sales_report:
+      name: sales-report
+      triggers:
+        - job_completion:
+            jobs:
+              - workspace_id: '123456789'
+                job_id: '1001'
+              - workspace_id: '234567890'
+                job_id: '1002'
+            if_status: SUCCESS
+      tasks:
+        - task_key: build_report
+          notebook_task:
+            notebook_path: ../src/build_report.ipynb
+```
+
+This requires Databricks CLI 1.24.0 or above. To start after *either* job, add two triggers with one
+job each.
+
+## Watch for
+
+**Completions aren't paired by day.** If the first job completes twice before the second completes
+once, you get one run, based on the latest completion of each. If the dates must match, check them in
+the downstream job.
+
+**The Run as identity does the monitoring.** It must be assigned to every upstream workspace and
+have **CAN VIEW** or higher on every monitored job. Your own access isn't enough.
+
+**`SUCCESS` includes partial failures.** An upstream run that ends as `SUCCESS_WITH_FAILURES` also
+starts the downstream job.
+
+## References & Further Reading
+
+-   [Trigger jobs when upstream jobs complete](https://learn.microsoft.com/en-us/azure/databricks/jobs/job-completion-triggers)
+-   [Run Job task for jobs](https://learn.microsoft.com/en-us/azure/databricks/jobs/tasks/run-job)
+-   [November 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/november)

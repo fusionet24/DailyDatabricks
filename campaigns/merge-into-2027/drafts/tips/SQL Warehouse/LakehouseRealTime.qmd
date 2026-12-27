@@ -1,0 +1,74 @@
+---
+title: "Serve sub-second reads from a Real-Time SQL warehouse"
+description: "Lakehouse Real-Time is in Public Preview. It serves selective, high-concurrency reads on Unity Catalog tables, and returns an error when a query exceeds its limits."
+date: "2027-01-16"
+date-format: "DD/MM/YYYY"
+categories: [sql, Performance, Unity Catalog, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - sql-warehouse
+    - lakehouse-real-time
+    - low-latency
+    - serverless
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | Public Preview | December 2026
+:::
+
+## Summary
+
+-   Lakehouse Real-Time (Lakehouse//RT) is a serverless SQL warehouse type for selective `SELECT` queries at high concurrency.
+-   It reads Unity Catalog managed tables in place, so you don't copy data into a serving database.
+-   The workspace must be in a supported region. Workspace admins control access with the **Lakehouse RT** toggle on the **Previews** page.
+
+## What changed
+
+Lakehouse//RT entered Beta on June 30, 2026, and Public Preview on December 16, 2026. Since
+November 3, it also reads tables that have row filters, column masks, or ABAC policies.
+
+On December 21, regular expressions started moving from RE2 to Java semantics. The rollout is
+gradual. To check your workspace, run `SELECT regexp_replace('xyz', '.*', 'abc')` on the
+warehouse. Java semantics return `abcabc`, and RE2 returns `abc`.
+
+## Try it
+
+You can't convert an existing warehouse. Go to **Compute** > **SQL Warehouses** > **Create SQL
+Warehouse**, and select **Real-Time**. Run the same queries there and on your current warehouse,
+then compare latency:
+
+``` sql
+SELECT
+  compute.warehouse_id,
+  count(*) AS queries,
+  percentile(total_duration_ms, 0.5) AS p50_ms,
+  percentile(total_duration_ms, 0.9) AS p90_ms
+FROM system.query.history
+WHERE compute.warehouse_id IN ('<serverless-warehouse-id>', '<real-time-warehouse-id>')
+  AND execution_status = 'FINISHED'
+  AND start_time >= current_timestamp() - INTERVAL 1 DAY
+GROUP BY compute.warehouse_id;
+```
+
+You need `SELECT` on `system.query.history`. Records can take an hour to arrive.
+
+## Watch for
+
+-   **Slow queries fail.** Statements time out after 1 minute by default, and after 2 minutes at
+    most. By default, a query that lists more than 10,000 files after pruning also fails.
+-   **Thrift connections fail.** They return SQLSTATE `KP001`. JDBC 3.4.5 and above detects the
+    warehouse type, and earlier versions need `UseThriftClient=0`. The Simba Spark ODBC Driver and the
+    Databricks ODBC Driver aren't supported.
+-   **Coverage is narrow.** External tables, Delta Sharing tables, tables in default storage,
+    writes, job tasks, and Genie aren't supported. Neither are compliance security profiles.
+
+## References & Further Reading
+
+-   [Lakehouse Real-Time](https://learn.microsoft.com/en-us/azure/databricks/compute/sql-warehouse/real-time)
+-   [Build applications and agents on Lakehouse Real-Time](https://learn.microsoft.com/en-us/azure/databricks/compute/sql-warehouse/real-time-applications)
+-   [Query history system table](https://learn.microsoft.com/en-us/azure/databricks/admin/system-tables/query-history)
+-   [December 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/december)

@@ -1,0 +1,135 @@
+{
+  "slug": "model-retirements",
+  "clause": "DELETE",
+  "status": "Ends January 14, 2027",
+  "released": "November 2026",
+  "title": {
+    "eyebrow": "Foundation Model APIs",
+    "headline": [
+      "Six models",
+      "stop working",
+      "by March 15"
+    ],
+    "sub": "Gemini 3.7 Flash goes first, on January 14, 2027, and any workload that still calls it fails."
+  },
+  "slides": [
+    {
+      "kind": "table",
+      "side": [
+        "The",
+        "dates"
+      ],
+      "heading": "What retires in 2027, and what's next",
+      "columns": [
+        "Model",
+        "Retires",
+        "Replacement"
+      ],
+      "rows": [
+        [
+          "Gemini 3.7 Flash",
+          "Jan 14",
+          "Gemini 4 Hydrogen"
+        ],
+        [
+          "DeepSeek V4.1 Flash 1017 Fast",
+          "Jan 22",
+          "V4.1 Flash 1214 Fast"
+        ],
+        [
+          "Llama 3.3 70B Instruct",
+          "Jan 31",
+          "GPT OSS 120B or 20B"
+        ],
+        [
+          "GLM 5.2",
+          "Feb 4",
+          "GLM 5.3"
+        ],
+        [
+          "DeepSeek V4.1 Flash (1017)",
+          "Feb 19",
+          "V4.1 Flash (1214)"
+        ],
+        [
+          "Claude Sonnet 4.5",
+          "Mar 15",
+          "Claude Sonnet 5.5"
+        ]
+      ],
+      "highlight": [
+        0
+      ],
+      "note": "1017 Fast: AWS only. Llama 3.3: Europe (except batch inference) and Asia Pacific only."
+    },
+    {
+      "kind": "points",
+      "side": [
+        "Check",
+        "first"
+      ],
+      "heading": "Your cloud may lack the replacement",
+      "points": [
+        {
+          "title": "Two replacements missing from the docs",
+          "text": "Late December 2026: Gemini 4 Hydrogen, DeepSeek V4.1 Flash (1214).",
+          "tag": "Azure"
+        },
+        {
+          "title": "DeepSeek V4.1 Flash 1214 Fast",
+          "text": "Offered in us-east-1. The retiring 1017 Fast is also in us-west-2.",
+          "tag": "AWS"
+        },
+        {
+          "title": "No redirect mentioned",
+          "text": "Gemini 3.6 Flash had one and GPT-5 didn't. The notices for these six don't mention one.",
+          "tag": "All six"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Who",
+        "calls"
+      ],
+      "heading": "List the callers, last 30 days",
+      "lang": "sql",
+      "code": "SELECT se.entity_name, eu.requester, count(*) AS calls\nFROM system.serving.endpoint_usage AS eu\nJOIN (SELECT DISTINCT served_entity_id, entity_name\n      FROM system.serving.served_entities) AS se\n  ON eu.served_entity_id = se.served_entity_id\nWHERE eu.request_time >= current_date() - INTERVAL 30 DAYS\n  AND lower(se.entity_name) LIKE ANY ('%gemini_3_7_flash%',\n    '%deepseek_v4_1_flash_1017%', '%llama%3_3_70b%',\n    '%glm_5_2%', '%claude_sonnet_4_5%')\nGROUP BY ALL;",
+      "highlight": [
+        7,
+        8,
+        9
+      ],
+      "note": "Run it as an account admin or a user with access to these system tables (Public Preview)."
+    },
+    {
+      "kind": "points",
+      "side": [
+        "Blind",
+        "spots"
+      ],
+      "heading": "Calls this query can't see",
+      "points": [
+        {
+          "title": "Calls through Unity Gateway",
+          "text": "They are in system.ai_gateway.usage. Custom endpoint names can hide the model, so read destination_name."
+        },
+        {
+          "title": "Other regions and untracked endpoints",
+          "text": "system.serving covers only your current region, and only endpoints with usage tracking enabled."
+        },
+        {
+          "title": "Jobs that run less often",
+          "text": "They can fall outside the 30 days. Search your repositories for the model names."
+        }
+      ]
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Find Gemini 3.7 Flash",
+      "before January 14"
+    ]
+  }
+}

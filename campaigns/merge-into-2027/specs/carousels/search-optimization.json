@@ -1,0 +1,135 @@
+{
+  "slug": "search-optimization",
+  "clause": "UPDATE",
+  "status": "GA",
+  "released": "December 2026",
+  "title": {
+    "eyebrow": "Unity Catalog",
+    "headline": [
+      "Let LIKE",
+      "skip files"
+    ],
+    "sub": "On Databricks Runtime 19 and above, enable search optimization per column. LIKE queries stay the same.",
+    "pill": "WHERE message LIKE '%connection refused%'"
+  },
+  "slides": [
+    {
+      "kind": "points",
+      "side": [
+        "Too many",
+        "files"
+      ],
+      "heading": "One search scans the whole time range",
+      "points": [
+        {
+          "title": "WHERE message LIKE '%550e8400%'",
+          "text": "You look for one request ID in the log table, and wait."
+        },
+        {
+          "title": "CLUSTER BY (event_time)",
+          "text": "Narrows the time range. Every file inside that range still gets scanned."
+        },
+        {
+          "title": "CREATE SEARCH INDEX",
+          "text": "The full-text index from the preview. Search optimization replaces it.",
+          "tag": "deprecated"
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Switch",
+        "it on"
+      ],
+      "heading": "One statement per column",
+      "lang": "sql",
+      "code": "ALTER TABLE main.search_demo.app_logs\n  ALTER COLUMN message ENABLE SEARCH OPTIMIZATION;\n\n-- Same query as before. When the background build\n-- is done, it can skip files that can't match.\nSELECT * FROM main.search_demo.app_logs\nWHERE message LIKE '%connection refused%';",
+      "highlight": [
+        2
+      ],
+      "chips": [
+        "DBR 19 and above",
+        "Unity Catalog managed",
+        "Row tracking enabled"
+      ],
+      "note": "Also needs partitioning or liquid clustering, plus predictive optimization. Maintenance is billed as serverless compute."
+    },
+    {
+      "kind": "table",
+      "side": [
+        "Check the",
+        "length"
+      ],
+      "heading": "Short substrings don't qualify",
+      "columns": [
+        "filter",
+        "mode",
+        "why"
+      ],
+      "rows": [
+        [
+          "LIKE '%connection refused%'",
+          "SUBSTRING",
+          "5+ characters"
+        ],
+        [
+          "contains(message, '4021')",
+          "none",
+          "only 4 characters"
+        ],
+        [
+          "search_word(message, '404')",
+          "WORD",
+          "3+ characters"
+        ],
+        [
+          "contains(message, other_column)",
+          "none",
+          "not a constant"
+        ]
+      ],
+      "highlight": [
+        1
+      ],
+      "note": "SUBSTRING is the default mode. For short codes that are separate words, enable WORD and use search_word."
+    },
+    {
+      "kind": "points",
+      "side": [
+        "After you",
+        "enable"
+      ],
+      "heading": "It can stop or leak without an error",
+      "points": [
+        {
+          "title": "Predictive optimization is turned off",
+          "text": "Maintenance stops without a warning. The index falls behind, and queries scan more data.",
+          "tag": "silent"
+        },
+        {
+          "title": "An ABAC policy on the schema or catalog",
+          "text": "The policy is created, and queries on the table lose acceleration.",
+          "tag": "silent"
+        },
+        {
+          "title": "A view that hides rows with is_member()",
+          "text": "The query profile reveals whether hidden rows match. Use a row filter and give up acceleration.",
+          "tag": "leak"
+        },
+        {
+          "title": "A row filter or column mask on the table",
+          "text": "The ENABLE statement fails.",
+          "tag": "error"
+        }
+      ]
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Enable one log column,",
+      "then check the index"
+    ],
+    "code": "DESCRIBE TABLE EXTENDED logs;  -- see # Indexes"
+  }
+}

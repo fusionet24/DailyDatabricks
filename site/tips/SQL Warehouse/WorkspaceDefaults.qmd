@@ -1,7 +1,8 @@
 ---
 title: "Sensible SQL Warehouse Defaults for Governance and Cost Control"
 description: "Configure workspace-level SQL Warehouse settings in Databricks with sensible defaults to improve governance, prevent runaway queries, and control costs."
-date-modified: "03/03/2026"
+date: "2026-03-03"
+date-modified: "2026-12-26"
 date-format: "DD/MM/YYYY"
 categories: [sql, governance, cost]
 toc: true
@@ -32,13 +33,13 @@ The good news is that workspace admins can override these defaults in a single p
 
 You must be a workspace admin to view and change these settings. If you're not an admin, share this post with your team and advocate for setting these defaults.
 
-They can only be set at the workspace level, not for all workspaces in an databricks account, so each workspace needs to be configured individually.
+They are set at the workspace level, not for all workspaces in an databricks account, so each workspace needs to be configured individually.
 
 :::
 
 ## Where to Set These Parameters
 
-Navigate to **Admin Settings > Compute > SQL Warehouses > SQL Configuration Parameters**.
+Navigate to **Settings > Compute**, click **Manage** next to **SQL warehouses and serverless compute**, and find **SQL Configuration Parameters**.
 
 Enter one key-value pair per line, separating the parameter name from its value with a space:
 
@@ -52,7 +53,7 @@ TIMEZONE UTC
 Changing any SQL configuration parameter will **automatically restart all running SQL Warehouses** in the workspace. Plan changes during a maintenance window or low-usage period.
 :::
 
-You can also set these via the [SQL Warehouses API](https://docs.databricks.com/api/workspace/warehouses) for infrastructure-as-code workflows.
+You can also set these via the [SQL Warehouses API](https://docs.databricks.com/api/warehouses/v1/set-workspace-warehouse-config) for infrastructure-as-code workflows.
 
 ## Recommended Defaults
 
@@ -70,6 +71,8 @@ SET STATEMENT_TIMEOUT = 3600;
 ```
 
 A 2-day timeout is almost never what you want. Runaway queries are the single biggest source of unexpected SQL Warehouse costs. Setting a 1-hour default catches the vast majority of accidental full-table scans and cartesian joins while still allowing legitimate long-running analytics.
+
+You can also set a [timeout on a single warehouse](https://docs.databricks.com/aws/en/compute/sql-warehouse/warehouse-behavior#statement-timeout) with its `statement_timeout` field (GA since November 2026), which takes precedence over the workspace value.
 
 ::: {.callout-tip title="Per-Session Override" appearance="simple"}
 Users who genuinely need longer execution times can override the timeout in their session with `SET STATEMENT_TIMEOUT = 7200;` — so this default doesn't block anyone, it just makes the dangerous case opt-in rather than opt-out.
@@ -102,7 +105,7 @@ Enabling ANSI mode on an existing workspace may cause some legacy queries to fai
 | **Recommended** | `UTC` |
 
 ```sql
-SET TIMEZONE = 'UTC';
+SET TIMEZONE = UTC;
 ```
 
 Unless you have a strong regional reason to change this, keep it at `UTC`. Consistent time zone handling across all warehouses avoids a whole class of subtle bugs when joining or comparing timestamp data across tables, pipelines, and teams.
@@ -115,7 +118,7 @@ Unless you have a strong regional reason to change this, keep it at `UTC`. Consi
 | **System default** | `TRUE` |
 | **Recommended** | `TRUE` |
 
-This is already set to a sensible default. Leave it enabled — it reduces compute costs for repeated queries (dashboards, reports) without any correctness risk, since the cache is invalidated when underlying data changes.
+This is already set to a sensible default. Leave it enabled — it reduces compute costs for repeated queries (dashboards, reports) without any correctness risk, since the cache is invalidated when underlying data changes. You can only change it per session, so it is not part of the workspace-level configuration below.
 
 ### 5. LEGACY_TIME_PARSER_POLICY
 
@@ -135,7 +138,6 @@ Here is a recommended workspace-level configuration block you can paste directly
 STATEMENT_TIMEOUT 3600
 ANSI_MODE true
 TIMEZONE UTC
-USE_CACHED_RESULT true
 LEGACY_TIME_PARSER_POLICY EXCEPTION
 ```
 
@@ -145,7 +147,7 @@ Clicking through the Admin UI is fine for a single workspace, but if you manage 
 
 ### Terraform
 
-The [`databricks_sql_global_config`](https://registry.terraform.io/providers/databricks/databricks/latest/docs/resources/sql_global_config) resource lets you set all the recommended parameters in one block using `sql_config_params`:
+The [`databricks_sql_global_config`](https://registry.terraform.io/providers/databricks/databricks/latest/docs/resources/sql_global_config) resource lets you set all the workspace-level parameters in one block using `sql_config_params`:
 
 ```hcl
 resource "databricks_sql_global_config" "this" {
@@ -153,7 +155,6 @@ resource "databricks_sql_global_config" "this" {
     "STATEMENT_TIMEOUT"         = "3600"
     "ANSI_MODE"                 = "true"
     "TIMEZONE"                  = "UTC"
-    "USE_CACHED_RESULT"         = "true"
     "LEGACY_TIME_PARSER_POLICY" = "EXCEPTION"
   }
 }
@@ -164,11 +165,11 @@ resource "databricks_sql_global_config" "this" {
 Just like the UI, any change to this Terraform resource will **automatically restart all running SQL Warehouses** in the workspace. Run `terraform plan` carefully and apply during low-usage periods.
 :::
 
-### Databricks Asset Bundles (DABs)
+### Declarative Automation Bundles (formerly Databricks Asset Bundles, DABs)
 
 DABs can manage individual [`sql_warehouse`](https://docs.databricks.com/aws/en/dev-tools/bundles/resources) resources (size, auto-stop, serverless, etc.) but **does not currently support a `sql_global_config` resource type** for workspace-level SQL configuration parameters.
 
-So use Terraform or the [SQL Warehouses API](https://docs.databricks.com/api/workspace/warehouses) to manage these global defaults alongside your DABs deployments.
+So use Terraform or the [SQL Warehouses API](https://docs.databricks.com/api/warehouses/v1/set-workspace-warehouse-config) to manage these global defaults alongside your DABs deployments.
 
 ## Quick Reference Table
 
@@ -190,4 +191,4 @@ So use Terraform or the [SQL Warehouses API](https://docs.databricks.com/api/wor
 -   [ANSI_MODE Parameter](https://docs.databricks.com/aws/en/sql/language-manual/parameters/ansi_mode)
 -   [TIMEZONE Parameter](https://docs.databricks.com/aws/en/sql/language-manual/parameters/timezone)
 -   [databricks_sql_global_config Terraform Resource](https://registry.terraform.io/providers/databricks/databricks/latest/docs/resources/sql_global_config)
--   [Databricks Asset Bundles Resources](https://docs.databricks.com/aws/en/dev-tools/bundles/resources)
+-   [Declarative Automation Bundles Resources](https://docs.databricks.com/aws/en/dev-tools/bundles/resources)

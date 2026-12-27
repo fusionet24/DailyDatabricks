@@ -1,0 +1,117 @@
+{
+  "slug": "external-delta-writes",
+  "clause": "UPDATE",
+  "status": "GA",
+  "released": "October 2026",
+  "title": {
+    "eyebrow": "Unity Catalog",
+    "headline": [
+      "External Spark",
+      "writes managed",
+      "Delta tables"
+    ],
+    "sub": "Apache Spark outside Databricks can create and write them. The table needs catalog commits.",
+    "pill": "'delta.feature.catalogManaged' = 'supported'"
+  },
+  "slides": [
+    {
+      "kind": "table",
+      "side": [
+        "Which",
+        "clients"
+      ],
+      "heading": "Spark is GA, three clients are in Beta",
+      "columns": [
+        "external client",
+        "managed Delta writes"
+      ],
+      "rows": [
+        [
+          "Apache Spark",
+          "GA since October 13, 2026"
+        ],
+        [
+          "DuckDB",
+          "Supported"
+        ],
+        [
+          "Apache Flink",
+          "Beta"
+        ],
+        [
+          "StreamNative",
+          "Beta"
+        ],
+        [
+          "Starburst",
+          "Beta"
+        ]
+      ],
+      "highlight": [
+        0
+      ]
+    },
+    {
+      "kind": "points",
+      "side": [
+        "Open",
+        "access"
+      ],
+      "heading": "Access is off until two people act",
+      "points": [
+        {
+          "title": "Admin enables External data access",
+          "text": "It's a metastore setting for a metastore admin, off by default.",
+          "tag": "metastore"
+        },
+        {
+          "title": "Catalog owner grants EXTERNAL USE SCHEMA",
+          "text": "Not in ALL PRIVILEGES. Schema owners lack it by default.",
+          "tag": "schema"
+        }
+      ],
+      "note": "The service principal also needs USE CATALOG on the catalog. On the schema: USE SCHEMA and CREATE TABLE."
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Connect",
+        "Spark"
+      ],
+      "heading": "Point a Spark catalog at Unity Catalog",
+      "lang": "python",
+      "code": "import os\nfrom pyspark.sql import SparkSession  # PySpark 4.1\nhost = os.environ[\"DATABRICKS_HOST\"].rstrip(\"/\")  # https://\nuc = \"spark.sql.catalog.main\"\nspark = (SparkSession.builder.appName(\"external-writer\")\n    .config(uc, \"io.unitycatalog.spark.UCSingleCatalog\")\n    .config(f\"{uc}.uri\", host)\n    # ... OAuth, Delta extension, DeltaCatalog\n    # ... delta-spark 4.3.0, unitycatalog-spark 0.5.0\n    .getOrCreate())\nspark.sql(\"INSERT INTO main.demo.events VALUES (1, 'Spark')\")",
+      "highlight": [
+        6,
+        7
+      ]
+    },
+    {
+      "kind": "compare",
+      "side": [
+        "Catalog",
+        "commits"
+      ],
+      "heading": "Old tables need one step on Databricks",
+      "lang": "sql",
+      "left": {
+        "label": "New table",
+        "caption": "From your external Spark session",
+        "code": "CREATE TABLE main.demo.events (id INT, note STRING)\nUSING delta\nTBLPROPERTIES ('delta.feature.catalogManaged' = 'supported');"
+      },
+      "right": {
+        "label": "Existing table",
+        "caption": "Only on Databricks Runtime 18.0 or above",
+        "code": "ALTER TABLE main.demo.events\nSET TBLPROPERTIES ('delta.feature.catalogManaged' = 'supported');"
+      },
+      "note": "External Delta clients can't open tables on default storage. Unity Catalog doesn't vend credentials for it."
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Ask your catalog owner",
+      "for this grant"
+    ],
+    "code": "EXTERNAL USE SCHEMA"
+  }
+}

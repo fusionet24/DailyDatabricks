@@ -1,0 +1,100 @@
+---
+title: "Write managed Delta tables from Spark outside Databricks"
+description: "External Apache Spark clients can create and write Unity Catalog managed Delta tables, now GA. The table needs catalog commits, and the principal needs EXTERNAL USE SCHEMA."
+date: "2027-01-28"
+date-format: "DD/MM/YYYY"
+categories: [Unity Catalog, Delta, Spark, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - unity-catalog
+    - delta
+    - external-access
+    - apache-spark
+    - catalog-commits
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN MATCHED THEN UPDATE` | GA | October 2026
+:::
+
+## Summary
+
+-   Apache Spark outside Databricks can create, read, and write Unity Catalog managed Delta tables.
+-   Writes need catalog commits on the table, and the principal needs the `EXTERNAL USE SCHEMA` privilege.
+
+## What changed
+
+Creating and writing managed Delta tables from external clients entered Beta in April 2026. For
+Apache Spark, it became generally available on October 13, 2026. DuckDB is also a supported client.
+Apache Flink, StreamNative, and Starburst are in Beta.
+
+Spark connects through the Unity REST API, and Unity Catalog coordinates the commits.
+
+## Try it
+
+The following script needs PySpark 4.1. It signs in as a service principal, creates a managed table
+in an existing schema, and adds a row. Set `DATABRICKS_HOST` to the workspace URL, including
+`https://`. The service principal needs `USE CATALOG` on the catalog, and `USE SCHEMA`, `CREATE TABLE`,
+and `EXTERNAL USE SCHEMA` on the schema.
+
+``` python
+import os
+from pyspark.sql import SparkSession
+
+host = os.environ["DATABRICKS_HOST"].rstrip("/")
+uc = "spark.sql.catalog.main"
+
+packages = [
+    "io.delta:delta-spark_4.1_2.13:4.3.0",
+    "io.unitycatalog:unitycatalog-spark_4.1_2.13:0.5.0",
+    "org.apache.hadoop:hadoop-azure:3.4.2",
+]
+
+spark = (
+    SparkSession.builder.appName("external-writer")
+    .config("spark.jars.packages", ",".join(packages))
+    .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
+    .config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog")
+    .config(uc, "io.unitycatalog.spark.UCSingleCatalog")
+    .config(f"{uc}.uri", host)
+    .config(f"{uc}.auth.type", "oauth")
+    .config(f"{uc}.auth.oauth.uri", f"{host}/oidc/v1/token")
+    .config(f"{uc}.auth.oauth.clientId", os.environ["DATABRICKS_CLIENT_ID"])
+    .config(f"{uc}.auth.oauth.clientSecret", os.environ["DATABRICKS_CLIENT_SECRET"])
+    .config("spark.sql.defaultCatalog", "main")
+    .getOrCreate()
+)
+
+spark.sql("""
+  CREATE TABLE main.external_demo.events (id INT, note STRING)
+  USING delta
+  TBLPROPERTIES ('delta.feature.catalogManaged' = 'supported')
+""")
+spark.sql("INSERT INTO main.external_demo.events VALUES (1, 'Written outside Databricks')")
+```
+
+The packages are for Azure storage. On AWS, use `hadoop-aws` and set `spark.hadoop.fs.s3.impl` to
+`org.apache.hadoop.fs.s3a.S3AFileSystem`.
+
+## Watch for
+
+-   **Access is off by default.** A metastore admin enables **External data access** on the metastore.
+    Then the catalog owner grants `EXTERNAL USE SCHEMA`. `ALL PRIVILEGES` doesn't include it, and schema
+    owners don't have it by default.
+-   **External clients can't turn on catalog commits for an existing table.** To enable them, run
+    `ALTER TABLE <table> SET TBLPROPERTIES ('delta.feature.catalogManaged' = 'supported')` on
+    Databricks Runtime 18.0 or above.
+-   **Default storage is out of reach.** Unity Catalog doesn't vend credentials for it, so external
+    Delta clients can't open those tables.
+
+## References & Further Reading
+
+-   [Access Databricks tables from Delta clients](https://learn.microsoft.com/en-us/azure/databricks/external-access/unity-rest)
+-   [Enable external data access to Unity Catalog](https://learn.microsoft.com/en-us/azure/databricks/external-access/admin)
+-   [Catalog commits](https://learn.microsoft.com/en-us/azure/databricks/tables/features/catalog-commits)
+-   [Default storage limitations](https://learn.microsoft.com/en-us/azure/databricks/storage/default-storage)
+-   [October 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/october)

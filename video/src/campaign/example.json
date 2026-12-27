@@ -1,0 +1,101 @@
+{
+  "slug": "undrop",
+  "clause": "UPDATE",
+  "status": "GA",
+  "released": "December 2026",
+  "title": {
+    "eyebrow": "Unity Catalog",
+    "headline": [
+      "DROP SCHEMA",
+      "has an undo"
+    ],
+    "sub": "By default, you have 7 days to restore the schema, then its tables and volumes one by one.",
+    "pill": "UNDROP SCHEMA main.undrop_demo;",
+    "seconds": 4
+  },
+  "slides": [
+    {
+      "kind": "points",
+      "side": [
+        "No",
+        "parent"
+      ],
+      "heading": "A cascade used to strand your tables",
+      "points": [
+        {
+          "title": "UNDROP TABLE needs a parent schema",
+          "text": "A cascade drops the schema too.",
+          "tag": "before"
+        },
+        {
+          "title": "Restore the schema first",
+          "text": "On a SQL warehouse, or Databricks Runtime 19+.",
+          "tag": "now"
+        }
+      ],
+      "seconds": 8
+    },
+    {
+      "kind": "visual",
+      "side": [
+        "Top",
+        "down"
+      ],
+      "heading": "Each command restores one level",
+      "visual": "UndropTree",
+      "seconds": 9
+    },
+    {
+      "kind": "table",
+      "side": [
+        "What",
+        "returns"
+      ],
+      "heading": "Views never come back",
+      "columns": [
+        "Dropped",
+        "How it comes back"
+      ],
+      "rows": [
+        [
+          "Catalog, schema, or table",
+          "UNDROP by name or ID"
+        ],
+        [
+          "Volume",
+          "UNDROP by ID only"
+        ],
+        [
+          "View, function, or model",
+          "Recreate it yourself"
+        ]
+      ],
+      "highlight": [
+        2
+      ],
+      "seconds": 7
+    },
+    {
+      "kind": "code",
+      "side": [
+        "Same",
+        "name"
+      ],
+      "heading": "Recover by ID if the name is taken",
+      "lang": "sql",
+      "code": "-- A job recreated the schema. Drop it if it's empty.\nDROP SCHEMA main.finance RESTRICT;  -- fails if not empty\n\nSHOW SCHEMAS DROPPED IN main;\nUNDROP SCHEMA WITH ID '<id-of-the-original-schema>';",
+      "highlight": [
+        5
+      ],
+      "note": "Don't recover by name. It resolves to the most recent drop: the empty one.",
+      "seconds": 8.5
+    }
+  ],
+  "cta": {
+    "headline": [
+      "Put views in Git.",
+      "UNDROP skips them."
+    ],
+    "seconds": 4
+  }
+}

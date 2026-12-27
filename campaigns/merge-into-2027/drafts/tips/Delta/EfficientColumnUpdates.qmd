@@ -1,0 +1,80 @@
+---
+title: "Backfill a new column without rewriting the others"
+description: "Efficient Column Updates writes backfilled values to separate Parquet files, so a wide Delta table keeps its existing data files. It is in Beta and hard to undo."
+date: "2027-01-30"
+date-format: "DD/MM/YYYY"
+categories: [Delta, Performance, sql, merge-into-2027]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - delta
+    - column-updates
+    - backfill
+    - table-properties
+    - tips
+draft: true
+---
+
+::: {.callout-note title="#MergeInto2027" appearance="simple"}
+`WHEN NOT MATCHED THEN INSERT` | Beta | November 2026
+:::
+
+## Summary
+
+-   Set `delta.enableColumnUpdates-preview` on a Unity Catalog managed Delta table to backfill one column without rewriting the rest.
+-   Every reader and writer of that table then needs Databricks Runtime 19 or above, permanently.
+
+## What changed
+
+Adding a column to a Delta table is a schema change and rewrites no data. Filling it is the
+expensive part. An `UPDATE` can rewrite every affected data file, including the text payloads and
+embeddings you didn't touch.
+
+Efficient Column Updates reached Beta on November 13, 2026. The `UPDATE` writes the new values to
+separate Parquet files and keeps the original files. Queries still see one table. To use it, a
+workspace admin turns on **Efficient Column Updates** on the **Previews** page.
+
+## Try it
+
+The following statements create a table with the feature and its prerequisites, then add and
+backfill a column:
+
+``` sql
+CREATE SCHEMA IF NOT EXISTS main.column_updates_demo;
+
+CREATE TABLE main.column_updates_demo.documents (
+  document_id BIGINT,
+  description STRING
+)
+TBLPROPERTIES (
+  'delta.feature.catalogManaged' = 'supported',
+  'delta.enableRowTracking' = 'true',
+  'delta.enableDeletionVectors' = 'true',
+  'delta.columnMapping.mode' = 'id',
+  'delta.enableColumnUpdates-preview' = 'true'
+);
+
+INSERT INTO main.column_updates_demo.documents VALUES
+  (1, 'Invoice'),
+  (2, 'Delivery note');
+
+ALTER TABLE main.column_updates_demo.documents ADD COLUMN text_length INT;
+
+UPDATE main.column_updates_demo.documents
+SET text_length = length(description);
+```
+
+On an existing table without column mapping, use `name` mode. You can set `id` mode only at creation.
+
+## Watch for
+
+-   **You can't fully undo it.** `DROP FEATURE` is not supported. You can set the property to `false` and run `REORG TABLE ... APPLY (PURGE)` to merge the column files, but the Databricks Runtime 19 requirement stays. Databricks recommends that you avoid enabling it on critical tables.
+-   **`MERGE` doesn't use it.** Write the backfill as an `UPDATE`. Even then, some updates fall back to a standard rewrite. They succeed with the same results.
+-   **It excludes other features.** Legacy change data feed, UniForm, managed Iceberg tables, and Lakeflow pipelines are not supported.
+
+## References & Further Reading
+
+-   [Efficient column updates in Delta Lake](https://learn.microsoft.com/en-us/azure/databricks/tables/features/efficient-column-updates)
+-   [Column mapping](https://learn.microsoft.com/en-us/azure/databricks/tables/features/column-mapping)
+-   [November 2026 platform release notes](https://learn.microsoft.com/en-us/azure/databricks/release-notes/product/2026/november)
