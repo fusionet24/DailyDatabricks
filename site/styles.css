@@ -1,1 +1,19 @@
 /* css styles */
+
+/* Newsletter form in the right-hand margin: stack the button and the Mailchimp
+   badge, as Mailchimp does on narrow screens, so the 220px badge is not cut off.
+   The form is always white, so in the dark theme its text stays dark and
+   its fields stay white. */
+#quarto-margin-sidebar #mc_embed_signup {
+  max-width: 100%;
+  color: #212529;
+}
+#quarto-margin-sidebar #mc_embed_signup .mc-field-group input {
+  background-color: #fff;
+}
+#quarto-margin-sidebar #mc_embed_signup .optionalParent .foot {
+  grid-template-columns: minmax(0, 1fr);
+}
+#quarto-margin-sidebar #mc_embed_signup .refferal_badge {
+  max-width: 100%;
+}
