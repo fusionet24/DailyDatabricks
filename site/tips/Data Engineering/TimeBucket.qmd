@@ -1,7 +1,7 @@
 ---
 title: "Group timestamps into buckets of any width"
 description: "The new time_bucket function rounds a timestamp down to a fixed-width window of your choosing, aligned to an origin you set. Use it when date_trunc's calendar units don't fit."
-date-modified: "11/09/2026"
+date-modified: "2026-09-11"
 date-format: "DD/MM/YYYY"
 categories: [Data Engineering, sql, time-series]
 toc: true

@@ -1,7 +1,7 @@
 ---
 title: "Make multi-table writes all-or-nothing"
 description: "Transactions are GA on Unity Catalog managed tables. Wrap several statements in BEGIN ATOMIC ... END so they commit together or roll back together."
-date-modified: "27/08/2026"
+date-modified: "2026-08-27"
 date-format: "DD/MM/YYYY"
 categories: [Unity Catalog, Delta, sql, transactions]
 toc: true
