@@ -1,7 +1,7 @@
 ---
 title: "Getting Started with Managed MCP Servers on Databricks"
 description: "Learn how Managed MCP Servers let your AI agents securely connect to Databricks resources and external APIs using the Model Context Protocol."
-date-modified: "07/02/2026"
+date-modified: "2026-02-07"
 date-format: "DD/MM/YYYY"
 categories: [AI, Agents, Unity Catalog]
 toc: true

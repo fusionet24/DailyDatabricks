@@ -1,7 +1,7 @@
 ---
 title: "Monitoring Your Jobs with Lakeflow System Tables"
 description: "Learn how to use the now GA Lakeflow system tables to monitor job runs, track task performance, and analyse compute costs across your Databricks account."
-date-modified: "07/02/2026"
+date-modified: "2026-02-07"
 date-format: "DD/MM/YYYY"
 categories: [Lakeflow, Observability, Data Engineering]
 toc: true
