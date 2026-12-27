@@ -238,3 +238,6 @@ body:has(.dd-player[open]){overflow:hidden}
 @media(max-width:384px){.dd-ctas{gap:8px}.dd-ctas>*{padding:11px 13px}.navbar-title{font-size:17px!important}}
 @media(prefers-reduced-motion:reduce){#dd-home *{transition:none!important}}
 @media print{#feature,.dd-switch,.dd-filters,#topics,.dd-byline,.dd-back,#more,.dd-save{display:none!important}.dd-card{break-inside:avoid}}
+
+.dd-update{margin:1.4rem 0 2rem;border-left:3px solid #e3242b;padding:.3rem 0 .3rem 1rem;font-size:1rem;line-height:1.55}
+.dd-update a{white-space:normal;text-decoration:underline}
