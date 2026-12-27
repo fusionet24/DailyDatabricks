@@ -20,10 +20,8 @@ on:
     branches:
       - main
       - feature/*
-  pull_request:
-    types: [closed]
-    branches:
-      - main
+  # No pull_request trigger: a merge already arrives as a push to main, and the
+  # Azure action deploys pull_request runs to a new staging environment each time.
 
 jobs:
   render_site:
