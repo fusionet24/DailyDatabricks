@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 44" fill="#e3242b">
+  <title>Daily Databricks</title>
+  <path d="M24 1 47 9.2v5.3L24 23 1 14.5V9.2zM1 19l23 8.5L47 19v6L24 33.5 1 25zm0 10.5L24 38l23-8.5v6L24 44 1 35.5z"/>
+  <path fill="#b80f22" d="m24 17 23-7.8v5.3L24 23zm0 10.5L47 19v6L24 33.5zM24 38l23-8.5v6L24 44z"/>
+  <path fill="#ff4a46" d="M24 1 47 9.2 24 17 1 9.2z"/>
+</svg>

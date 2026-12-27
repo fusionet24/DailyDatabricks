@@ -28,6 +28,8 @@ class CodeBlock:
     lang: str = ""
     code: str = ""
     heading: str = ""
+    context: str = ""
+    introduction: bool = False
 
 
 @dataclass
@@ -46,27 +48,63 @@ class TipContent:
     code_blocks: list = field(default_factory=list)
 
 
+def _context(paragraph):
+    """Select a short, complete piece of prose beside the example, if present."""
+    text = paragraph.strip()
+    if not text or re.match(r"[#`~:!|<>*-]|\d+[.]", text) or re.search(r"`{3}|~{3}|:::", text):
+        return ""
+    text = strip_inline_markdown(" ".join(text.split()))
+    if len(text) > 185:
+        text = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[0]
+    return text if 24 <= len(text) <= 185 else ""
+
+
+_FENCE = (r"^ {0,3}(?P<fence>`{3,}|~{3,})(?P<info>[^\n]*)\n"
+          r"(?P<source>.*?)^ {0,3}(?P=fence)[ \t]*$")
+
+
 def _extract_code_blocks(body):
-    """Return every fenced code block, tagged with its nearest heading."""
+    """Collect visible examples in source order, including Quarto code cells.
+
+    Match complete fences before inspecting the info string. Otherwise comments
+    inside executable or raw HTML cells can be mistaken for section headings.
+    """
     blocks = []
     heading = ""
-    # DOTALL is needed for the code body, so the heading branch must use
-    # [^\n]* rather than .* or it would swallow the rest of the document.
     pattern = re.compile(
-        r"^(#{1,6})[ \t]+([^\n]*)$|^```[ \t]*(\w+)?[ \t]*\n(.*?)^```",
+        r"^#{1,6}[ \t]+(?P<heading>[^\n]*)$|" + _FENCE,
         re.DOTALL | re.MULTILINE,
     )
     for match in pattern.finditer(body):
-        if match.group(1):
-            heading = strip_inline_markdown(match.group(2).strip())
-        else:
-            code = match.group(4).strip()
-            if code:
-                blocks.append(CodeBlock(
-                    lang=(match.group(3) or "text").lower(),
-                    code=code,
-                    heading=heading,
-                ))
+        if match["heading"] is not None:
+            heading = strip_inline_markdown(match["heading"]).rstrip(":")
+            continue
+        info = match["info"].strip()
+        if info.startswith("{="):
+            continue
+        lang = re.match(r"[\w+#-]+", info.lstrip("{. "))
+        lines = match["source"].splitlines()
+        # Quarto YAML options belong to the cell, not to the published code.
+        options = []
+        while lines:
+            option = re.match(r"^\s*(?:#|//|--)\|\s?(.*)$", lines[0])
+            if not option and lines[0].strip():
+                break
+            lines.pop(0)
+            if option:
+                options.append(option[1])
+        if re.search(r"\b(?:echo|include)\s*[:=]\s*(?:false|f|no|off|0)\b",
+                     "\n".join([info, *options]), re.I):
+            continue
+        code = "\n".join(lines).rstrip("\n")
+        if not code.strip():
+            continue
+        previous = _context(body[:match.start()].rstrip().split("\n\n")[-1])
+        following = _context(body[match.end():].lstrip().split("\n\n")[0])
+        blocks.append(CodeBlock(
+            lang=lang[0].lower() if lang else "text", code=code,
+            heading=heading, context=previous or following, introduction=bool(previous),
+        ))
     return blocks
 
 
@@ -112,6 +150,9 @@ def parse_qmd(filepath):
         tip.code_lang = default.lang
         tip.code_snippet = default.code
 
+    # Never copy cell contents into prose, even if a comment resembles Markdown.
+    body = re.sub(_FENCE, "", body, flags=re.M | re.S)
+
     # Extract first callout block text
     callout_match = re.search(
         r'::: \{\.callout-\w+.*?\}\n(.*?)\n:::',
@@ -123,16 +164,10 @@ def parse_qmd(filepath):
 
     # Extract summary bullet points
     summary_match = re.search(
-        r'## Summary\n\n((?:-\s+.*\n?)+)',
-        body,
+        r"^#{1,6}[ \t]+Summary[ \t]*\n((?:\s*[-*+][ \t]+[^\n]+)+)", body, re.M | re.I
     )
-    if not summary_match:
-        summary_match = re.search(
-            r'# Summary\n\n((?:-\s+.*\n?)+)',
-            body,
-        )
     if summary_match:
-        points = re.findall(r'-\s+(.*)', summary_match.group(1))
+        points = re.findall(r"^\s*[-*+][ \t]+(.*)", summary_match.group(1), re.M)
         tip.summary_points = [strip_inline_markdown(p.strip()) for p in points]
 
     return tip

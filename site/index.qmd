@@ -1,22 +1,44 @@
 ---
-title: "Databricks Tips, Tricks and Hacks"
+title: "Databricks tips, tutorials and visual guides"
+title-block-style: none
+page-layout: full
+toc: false
 listing:
   id: tip-listing
   contents:
     - tips
     - Tutorials
-  categories: true
-  type: table
-  sort: "date"
+    - "!**/template.qmd"
+  type: default
+  sort: "date-modified desc"
   feed: true
-  field-display-names:
-    title: "Tip"
-  fields: [image, title, description]
-  sort-ui: [title, reading-time]
-  filter-ui: false
+  fields: [title, description]
+  page-size: 50
 ---
 
-Welcome to our website.
+```{=html}
+<div id="dd-home">
+  <div id="feature"></div>
+  <div id="catalogue" aria-label="Library">
+    <div class="dd-tools">
+      <h2 id="library-title">Latest tips</h2>
+      <div class="dd-filters">
+        <label class="dd-query"><span class="visually-hidden">Search the library</span><input id="dd-input" type="search" placeholder="Search tips…" autocomplete="off"></label>
+        <select id="dd-sort" aria-label="Sort results">
+          <option value="new">Newest first</option>
+          <option value="old">Oldest first</option>
+          <option value="quick">Shortest first</option>
+          <option value="az">Title A–Z</option>
+        </select>
+      </div>
+    </div>
+    <div id="topics" aria-label="Filter by topic"></div>
+    <div id="entries"></div>
+    <div id="more"></div>
+    <span role="status" class="visually-hidden" id="count"></span>
+  </div>
+</div>
+```
 
 ::: {#tip-listing}
 :::
