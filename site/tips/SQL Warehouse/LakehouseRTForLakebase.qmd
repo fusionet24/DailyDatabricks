@@ -1,0 +1,244 @@
+---
+title: "Query live Postgres and your lakehouse from one endpoint"
+description: "Lakehouse//RT for Lakebase (Beta) lets a Real-Time SQL warehouse read Lakebase Postgres tables directly. You get transactionally consistent analytics on live operational data, joined to Delta, with no pipeline and no load on your OLTP database."
+date-modified: "08/12/2026"
+date-format: "DD/MM/YYYY"
+categories: [SQL Warehouse, lakebase, ltap, real-time]
+toc: true
+toc-title: Navigation
+tags:
+    - databricks
+    - sql
+    - lakebase
+    - postgres
+    - lakehouse-rt
+    - ltap
+    - real-time
+    - unity-catalog
+    - tips
+draft: true
+---
+
+::: {.callout-warning title="Beta" appearance="simple"}
+Lakehouse//RT for Lakebase is in Beta as of December 2026. Your Databricks account team has to
+enrol the workspace before the preview appears. Features, limits, and performance may change.
+:::
+
+## Summary
+
+-   Register a Lakebase Postgres database as a Unity Catalog catalog, then query it from a
+    **Real-Time** SQL warehouse with plain Databricks SQL.
+-   Reads are **transactionally consistent** with Postgres. A row committed a second ago is in
+    your next query, and nothing copies it there first.
+-   Analytics runs on Lakehouse//RT compute, not on your Postgres instance. A heavy `GROUP BY`
+    cannot slow down checkout.
+-   Join live operational rows to Delta tables in the **same query**, from the same endpoint.
+
+## The problem
+
+Your app writes orders to Postgres. Your analysts want to see those orders next to customer
+segments that live in Delta. Today that means one of two compromises:
+
+1.  **Query Postgres directly.** Every dashboard refresh competes with production traffic for
+    CPU, memory and I/O. Someone runs a full scan at lunchtime and p99 latency goes vertical.
+2.  **Copy the data out.** You build CDC, a pipeline, a landing table and a schedule. Now the
+    numbers are minutes or hours old, and you own one more thing that breaks at 3am.
+
+Databricks calls the architecture that removes this trade-off **LTAP**: Lake
+Transactional/Analytical Processing. Lakebase stores Postgres data in a format the lakehouse
+can read. Lakehouse//RT reads most of a table from that columnar copy in object storage. It
+asks Postgres only for the current log sequence number (LSN), then merges in any changes newer
+than the copy. You get a consistent snapshot of live data, and the Postgres instance barely
+notices.
+
+Databricks reports an average speed-up above 18x against running the same TPC-H-derived queries
+on Postgres itself, and over 100x on some complex ones.
+
+## Before you begin
+
+You need:
+
+-   A workspace enrolled in the **Lakehouse//RT for Lakebase** Beta. A workspace admin then
+    turns on **Lakehouse RT** under **Previews** in the workspace menu.
+-   A Lakebase **Autoscaling** project whose database runs Postgres 16, 17 or 18.
+-   `CREATE CATALOG` on the Unity Catalog metastore, and a Postgres role in the Lakebase project.
+-   A serverless SQL warehouse for setup statements. Lakehouse//RT itself does not run `GRANT`
+    or `CREATE TABLE`.
+
+## Step 1: Seed an operational table in Lakebase
+
+Open your Lakebase project's SQL editor. This is Postgres, so the following is Postgres SQL.
+It creates an `orders` table and loads 200,000 orders spread over the last 30 days.
+
+``` sql
+CREATE TABLE public.orders (
+  order_id    bigint        GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  customer_id integer       NOT NULL,
+  status      text          NOT NULL,
+  amount      numeric(10,2) NOT NULL,
+  created_at  timestamptz   NOT NULL DEFAULT now()
+);
+
+INSERT INTO public.orders (customer_id, status, amount, created_at)
+SELECT
+  1 + floor(random() * 1000)::int,
+  (ARRAY['placed', 'paid', 'shipped', 'delivered', 'cancelled'])[1 + floor(random() * 5)::int],
+  round((5 + random() * 495)::numeric, 2),
+  now() - random() * interval '30 days'
+FROM generate_series(1, 200000);
+```
+
+`status` is `text`, not a Postgres `ENUM`. Lakehouse//RT cannot read enum, `jsonb`, array,
+`interval` or unbounded `numeric` columns yet. Design for it now, because changing a column
+type on a busy table later is painful.
+
+## Step 2: Create a Delta table to join against
+
+Switch to the Databricks SQL editor on a **serverless** SQL warehouse. The following creates
+1,000 customers with a segment and a country. Replace `main` with a catalog you can write to.
+
+``` sql
+CREATE SCHEMA IF NOT EXISTS main.dailydatabricks;
+
+CREATE OR REPLACE TABLE main.dailydatabricks.customers AS
+SELECT
+  id + 1                                                              AS customer_id,
+  concat('Customer ', id + 1)                                          AS name,
+  element_at(array('Enterprise', 'Mid-Market', 'SMB'), CAST(id % 3 AS INT) + 1)  AS segment,
+  element_at(array('UK', 'US', 'DE', 'IN', 'AU'),     CAST(id % 5 AS INT) + 1)  AS country
+FROM range(1000);
+```
+
+## Step 3: Register the Lakebase database in Unity Catalog
+
+In **Catalog Explorer**, click **+** and then **Create a catalog**:
+
+1.  Name it `lakebase_shop`.
+2.  Set the type to **Lakebase Postgres**, then choose **Autoscaling**.
+3.  Pick your project, the **production** branch, and the database you seeded.
+4.  Click **Create**.
+
+Then grant your analysts access, still on the serverless warehouse:
+
+``` sql
+GRANT USE CATALOG ON CATALOG lakebase_shop TO `analysts`;
+GRANT SELECT      ON CATALOG lakebase_shop TO `analysts`;
+```
+
+From here, Postgres tables are governed like everything else in Unity Catalog: the same
+permissions, lineage and audit log.
+
+::: {.callout-important title="Finalise your schema first" appearance="simple"}
+A database can be registered in only one catalog. Registering it again resets every Unity
+Catalog grant on it. Newly registered catalogs and schema changes can take a little while to
+appear in Unity Catalog.
+:::
+
+## Step 4: Create a Real-Time SQL warehouse
+
+Go to **Compute > SQL Warehouses > Create SQL warehouse** and choose the **Real-Time** type.
+Small is plenty for this demo. Set a short auto stop, because the query size sets a minimum
+cost while the warehouse runs. Grant **Can use** to the same analysts group.
+
+You cannot convert an existing warehouse to or from Real-Time, so this is always a new
+warehouse.
+
+## Step 5: Query live Postgres with Databricks SQL
+
+Attach the SQL editor to the Real-Time warehouse. The first query is an order board straight
+off the operational table:
+
+``` sql
+SELECT status, count(*) AS orders, sum(amount) AS revenue
+FROM lakebase_shop.public.orders
+WHERE created_at >= current_timestamp() - INTERVAL 1 DAY
+GROUP BY ALL
+ORDER BY revenue DESC;
+```
+
+It reads like any other Unity Catalog table. Nothing about the syntax says Postgres.
+
+## Step 6: Join live orders to Delta in one query
+
+Now the part that used to need a pipeline. Live orders from Lakebase, customer segments from
+Delta, one query, one warehouse:
+
+``` sql
+SELECT c.segment, c.country,
+       count(*)      AS orders,
+       sum(o.amount) AS revenue
+FROM lakebase_shop.public.orders AS o
+JOIN main.dailydatabricks.customers AS c USING (customer_id)
+WHERE o.created_at >= current_timestamp() - INTERVAL 7 DAYS
+  AND o.status <> 'cancelled'
+GROUP BY ALL
+ORDER BY revenue DESC
+LIMIT 10;
+```
+
+## Step 7: Prove it is live
+
+Back in the Lakebase SQL editor, insert one order you will recognise:
+
+``` sql
+INSERT INTO public.orders (customer_id, status, amount)
+VALUES (42, 'paid', 99999.99)
+RETURNING order_id, created_at;
+```
+
+Then, on the Real-Time warehouse, straight away:
+
+``` sql
+SELECT o.order_id, o.amount, o.created_at, c.name, c.segment
+FROM lakebase_shop.public.orders AS o
+JOIN main.dailydatabricks.customers AS c USING (customer_id)
+WHERE o.amount = 99999.99;
+```
+
+The row is there. There's no refresh, sync, or job to wait for. The insert committed in
+Postgres, and the next analytical query saw it.
+
+## When to use it
+
+| You need | Use |
+|---|---|
+| Analytics on live operational rows, seconds old | Lakehouse//RT on a Lakebase catalog |
+| Live rows joined to Delta or Iceberg tables | Lakehouse//RT on a Lakebase catalog |
+| Point lookups and writes for an application | Lakebase Postgres directly |
+| Heavy batch transformations or history beyond 1 TB | Sync to Delta and use a pipeline |
+
+## Watch for
+
+**It is read-only.** Write to Lakebase through Postgres. Lakehouse//RT runs `SELECT` and CTAS.
+
+**Postgres indexes are not used.** Queries scan the tables they read. Lakehouse//RT is
+optimised for projects up to 1 TB.
+
+**Some objects and types are invisible.** Views, partitioned parent tables, foreign tables,
+sequences, unlogged tables and synced tables cannot be read. Unsupported column types include
+`jsonb`, arrays, `interval`, enums, `xml`, unbounded `numeric` and extension types such as
+`vector`. For a partitioned table, build a `UNION ALL` view over the partitions in a normal
+catalog. Create it on a serverless warehouse, then query it from Real-Time.
+
+**Some table features make queries fail.** Row-level security, column-level privileges, virtual
+generated columns and column names that differ only by case all cause errors.
+
+**Only one branch is readable.** You register a single database, usually on the production
+branch. Child branches cannot be registered separately.
+
+**Guardrails are tight.** A Real-Time query can run for two minutes at most, and the default
+statement timeout is one minute. This is built for interactive analytics, not overnight jobs.
+
+**Not everywhere yet.** Genie and Jobs do not support it. Connect through the Statement
+Execution API or a supported driver. Thrift connections fail with `KP001`.
+
+**Track the spend.** Usage shows up in `system.billing.usage` with
+`billing_origin_product = 'LAKEHOUSE_REAL_TIME'`.
+
+## References & Further Reading
+
+-   [LTAP in action: Lakebase Postgres now supports real-time analytics on live operational data](https://www.databricks.com/blog/ltap-action-lakebase-postgres-now-supports-real-time-analytics-live-operational-data)
+    (Databricks blog, 7 December 2026)
+-   [Query Lakebase with Lakehouse//RT](https://learn.microsoft.com/en-us/azure/databricks/oltp/projects/query-lakehouse-rt)
+-   [LTAP architecture](https://learn.microsoft.com/en-us/azure/databricks/oltp/projects/ltap-overview)
+-   [Lakehouse Real-Time SQL warehouses](https://learn.microsoft.com/en-us/azure/databricks/compute/sql-warehouse/real-time)
