@@ -118,7 +118,7 @@ jobs:
       with:
           name: site_deployment
           path: site/_site
-          retention-days: 1
+          retention-days: 3
     - name: Fail the job if the render failed
       if: steps.render.outcome == 'failure'
       run: |
