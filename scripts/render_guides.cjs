@@ -6,7 +6,7 @@ const {spawn, execFileSync} = require('node:child_process');
 const {once} = require('node:events');
 const root=path.resolve(__dirname,'..');
 global.window=global;
-for (const moduleName of ['stories','diagrams','frames']) require(path.join(root,'site/assets',moduleName+'.js'));
+for (const moduleName of ['stories','diagrams','review','frames']) require(path.join(root,'site/assets',moduleName+'.js'));
 const args=process.argv.slice(2);
 const only=args.find(x=>x.startsWith('--only='))?.slice(7);
 const dest=path.resolve(args.find(a=>!a.startsWith('--'))||path.join(root,'output/guides'));

@@ -1,3 +1,5 @@
+@font-face{font-family:'Fraunces';src:url('assets/fonts/Fraunces_700Bold.woff') format('woff');font-weight:700;font-display:swap}
+@font-face{font-family:Caveat;src:url('assets/fonts/Caveat_700Bold.woff') format('woff');font-weight:700;font-display:swap}
 @font-face{font-family:Inter;src:url('assets/fonts/Inter_400Regular.woff') format('woff');font-display:swap}
 @font-face{font-family:Inter;src:url('assets/fonts/Inter_700Bold.woff') format('woff');font-weight:700;font-display:swap}
 @font-face{font-family:'DM Mono';src:url('assets/fonts/DMMono_400Regular.woff') format('woff');font-display:swap}
@@ -73,13 +75,9 @@ body footer.footer .nav-footer a{color:inherit}
 .dd-ready body main#quarto-document-content{margin:0 auto 80px;padding:0;width:90%;max-width:var(--wide);display:block;overflow:visible}
 #dd-home *{box-sizing:border-box}
 #feature{display:grid;position:relative;grid-template-columns:51% 49%;align-items:center;padding:46px 0 50px;min-height:440px;border-bottom:1px solid var(--line)}
-.dd-art{position:relative;margin:-22px -1% -16px -5%;isolation:isolate}
+.dd-art{min-width:0;margin:0 6px 20px 18px}
 .dd-art svg{width:100%;display:block}
-.dd-art span{position:absolute;display:block;font:13px var(--mono);color:var(--ink);border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:5px 10px;box-shadow:0 2px 0 #292e3c12}
-.dd-art .tag-a{left:8%;top:14%}
-.dd-art .tag-b{right:4%;bottom:13%;color:var(--red)}
-.dd-art span:after{position:absolute;content:"";width:38px;height:19px;border-top:1px solid var(--muted);border-right:1px solid var(--muted);transform:skewX(46deg);left:calc(100% + 9px);top:50%}
-.dd-art span.tag-b:after{transform:rotate(180deg) skewX(46deg);left:auto;right:calc(100% + 9px);top:-2px}
+.dd-art .dd-paper{background:#f8f5eb;border:1px solid #d8d6cb;border-radius:3px;box-shadow:1px 5px 12px #1921290d;transform:rotate(-1deg)}
 .dd-intro{z-index:1}
 .dd-kicker,.dd-meta{display:flex;align-items:center;font:14px var(--mono);letter-spacing:.055em;text-transform:uppercase;color:var(--red);gap:12px}
 .dd-kicker b{font-weight:400;color:#a2a5aa}
@@ -175,9 +173,6 @@ body:has(.dd-player[open]){overflow:hidden}
 @media(max-width:991px){
   #feature{min-height:395px;padding:35px 0 46px;grid-template-columns:54% 46%}
   .dd-art{margin-left:0}
-  .dd-art span{font-size:11px;padding:3px 7px}
-  .dd-art .tag-b{bottom:9%}
-  .dd-art .tag-a{top:6%}
   .dd-switch{bottom:15px}
   .dd-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .dd-grid .dd-fig{height:145px}
@@ -191,8 +186,8 @@ body:has(.dd-player[open]){overflow:hidden}
   .dd-intro h1{font-size:clamp(31px,9.65vw,56px);margin:16px 0}
   .dd-intro p code{font-size:.86em}.dd-intro p{margin-bottom:20px;font-size:16px}
   .dd-kicker{font-size:12px;gap:9px}
-  .dd-art{margin:10px auto 0;width:min(100%,390px)}
-  .dd-switch{position:static;justify-content:center;margin-top:-10px}
+  .dd-art{margin:24px auto 0;width:min(98%,390px)}
+  .dd-switch{position:static;justify-content:center;margin-top:14px}
   .dd-switch>button{height:35px;width:35px}
   .dd-watch,.dd-primary{font-size:14px;padding:11px 16px;gap:8px}
   .dd-tools{display:block}
@@ -229,12 +224,14 @@ body:has(.dd-player[open]){overflow:hidden}
   .dd-grid .dd-fig svg{max-height:132px}
   .dd-primary,.dd-watch{min-height:44px}
   .dd-switch>div button{width:24px}
-  .dd-art span{font-size:12px}
   .dd-byline .dd-watch{font-size:14px}
   #topics{padding-bottom:4px}
   .dd-query input{width:100%}
   #dd-home #library-title{font-size:27px;line-height:34px}
 }
+.dd-fig:has(.dd-paper){background:#f8f5eb;overflow:hidden}
+.dd-grid .dd-fig:has(.dd-paper){height:auto;aspect-ratio:964/530}
+.dd-fig .dd-paper,.dd-grid .dd-fig .dd-paper{height:100%;max-height:none}
 @media(max-width:384px){.dd-ctas{gap:8px}.dd-ctas>*{padding:11px 13px}.navbar-title{font-size:17px!important}}
 @media(prefers-reduced-motion:reduce){#dd-home *{transition:none!important}}
 @media print{#feature,.dd-switch,.dd-filters,#topics,.dd-byline,.dd-back,#more,.dd-save{display:none!important}.dd-card{break-inside:avoid}}

@@ -14,9 +14,12 @@ quarto preview site
 
 ## Make a carousel from any article
 
+For an indexed article with a storyboard the default command exports the same five Code Review slides as the site. Install Node, Inkscape, Poppler and the fonts listed below. To pick your own examples, use `--code-index`. Articles without a matching storyboard also use the article renderer.
+
 List the visible code blocks first. Pick one or two short examples that explain the change. Long examples are split over pages. Hidden notebook setup is excluded. The PDF includes the source domain and a numbered recap.
 
 ```sh
+python3 scripts/generate_carousel.py site/tips/Performance/NOOP.qmd
 python3 scripts/generate_carousel.py site/tips/Performance/NOOP.qmd --list-code
 python3 scripts/generate_carousel.py site/tips/Performance/NOOP.qmd --code-index 1 2
 ```
@@ -34,7 +37,7 @@ node scripts/test_guides.cjs
 node scripts/render_guides.cjs output/guides
 ```
 
-Node 22 or newer can export editable SVGs, plain narration, a recording sheet, timed JSON and draft SRT captions without packages. To export PDF and H.264, install Inkscape, Poppler (`pdfunite`), FFmpeg with libx264 and the Inter and DM Mono fonts on the rendering machine. The web fonts in this repository are for the browser. Install Sharp locally for video rendering.
+Node 22 or newer can export editable SVGs, plain narration, a recording sheet, timed JSON and draft SRT captions without packages. To export PDF and H.264, install Inkscape, Poppler (`pdfunite`), FFmpeg with libx264 and the Inter, DM Mono, Fraunces Bold and Caveat Bold fonts on the rendering machine. The web fonts in this repository are for the browser. Install Sharp locally for video rendering.
 
 ```sh
 npm install --no-save --package-lock=false --prefix scripts sharp@0.35.6
@@ -63,3 +66,15 @@ quarto render site
 ```
 
 Check light and dark mode, mobile navigation, keyboard focus, the slide viewer and the animated result. Test any workspace-dependent examples against an appropriate development workspace before changing frozen execution results.
+
+## Write a Code Review guide
+
+Use `"style": "review"` for each published story. Keep a single JSON array in the assignment in `site/assets/stories.js` so the Python carousel exporter can read it too. The reader uses the opener for the gallery and featured art. Each five-page deck uses the settled frame of each scene. Paper, ink, marker strokes, type sizing and the playback clock are in `site/assets/review.js`.
+
+- Put a small, concrete example in the opener’s `hook` array. Give every scene a short handwritten `pen` note.
+- In a code scene set `focus` to a zero-based line index and an exact substring on that line. In a table use a row and column index. Row zero is the header.
+- Use a rewind only when undoing a specific mistake explains the change. Give the scene a short `rewind` label and a `before` array with the previous code or output. Keep the corrected version in the normal code or rows. See `timeout` for an example.
+- The named window, time bucket and notebook tests have bespoke 24-second animations. Other current guides run for 36 seconds. Derive playback and narration timing from the scenes.
+- Run the coverage test for missing articles, mismatched highlights and seek behaviour. Inspect the slide and video outputs for line wrapping, contrast and legibility.
+
+The local WOFF fonts include OFL notices for Fraunces Bold and Caveat Bold. Check the corresponding desktop fonts are visible to the export tools. Use the private studio for captions, account settings and delivery receipts. Keep those records out of the public site.

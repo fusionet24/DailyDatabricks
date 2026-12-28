@@ -62,7 +62,7 @@
       stage.innerHTML=movie?shot.svg:DD_frames.frame(s,i);
       const current=s.scenes[movie?shot.index:i];
       const svg=stage.firstElementChild;
-      svg.setAttribute('aria-label',[...current.title,...(current.code||current.rows?.flat()||[]),...current.note].join(' '));
+      svg.setAttribute('aria-label',[...current.title,...(current.hook||current.code||current.rows?.flat()||[]),current.pen,...current.note].join(' '));
       if(movie){
         find('input').value=time;
         find('output').textContent='0:'+fmt(Math.floor(time))+' / 0:'+length;
@@ -86,7 +86,8 @@
       }
     }
     function change(next,autoplay){
-      play(false);mode=next;
+      if(playing) play(false);
+      mode=next;
       dialog.dataset.mode=mode;
       dialog.querySelectorAll('[data-tab]').forEach(t=>t.setAttribute('aria-pressed',t.dataset.tab===mode));
       if(mode==='video'){
@@ -127,6 +128,7 @@
     if(item && head){
       const story=storyFor(item);
       const updates={
+        jobruns:'The query below filters by period_start_time. The guide uses period_end_time to find runs that finished in the last 24 hours.',
         filestore:'This older article uses DBFS root. The new guide shows how to write a small Excel export to a Unity Catalog volume instead.',
         identity:'The original workaround below is unofficial. For Azure storage, the new guide uses an Access Connector and a Unity Catalog storage credential.',
         traces:'Inspect the spans table before running a query. The new guide uses OpenTelemetry fields with nanosecond timestamps.',
@@ -160,14 +162,15 @@
   const displayTopics=['All','SQL','Spark','Unity Catalog','Delta Lake','Notebooks','AI','Operations','Saved'];
   const pictures={SQL:'analytics',Spark:'rename','Unity Catalog':'access',Notebooks:'book','Delta Lake':'history',AI:'ai',Operations:'jobs'};
   const custom={TimeBucket:'analytics',Transactions:'history',FineGrainedDMLPrivileges:'access',WorkspaceDefaults:'jobs',TransformVsWithColumns:'window',withColumns:'ai',TracesInUnityCatalog:'jobs',NOOP:'analytics',MetadataDriven:'window',IpythonEvents:'ai',bindings:'jobs',Customcellmagics:'ai',UnitTests:'access'};
+  const preview=(s,art,featured=false)=>s?.style==='review' && window.DD_review?.thumbnail
+    ? DD_review.thumbnail(s,featured) : DD_diagram(art,1,!featured);
   function hero(){
     const s=highlights[featured], a=articleFor(s);
-    const labels={rename:['CustID','customer_id'],window:['SUM','AVG'],history:['orders-42','v18']};
     $('#feature').innerHTML='<div class="dd-intro"><div class="dd-kicker"><i></i>Featured tip <b>/</b> '+esc(s.tag)+'</div>'+
       '<h1>'+esc(s.headline[0])+'<br><em>'+esc(s.headline[1])+'</em></h1>'+
       '<p>'+esc(s.summary).replace('withColumnsRenamed()','<code>withColumnsRenamed()</code>').replace('DESCRIBE HISTORY','<code>DESCRIBE HISTORY</code>')+'</p>'+
       '<div class="dd-ctas">'+readLink(a)+showButton(s)+'</div></div>'+
-      '<div class="dd-art">'+DD_diagram(s.key)+'<span class="tag-a">'+labels[s.key][0]+'</span><span class="tag-b">'+labels[s.key][1]+'</span></div>'+
+      '<div class="dd-art" aria-hidden="true">'+preview(s,s.key,true)+'</div>'+
       '<div class="dd-switch"><button data-shift="-1" aria-label="Previous featured tip">'+icon('left',16)+'</button><div>'+
       highlights.map((x,i)=>'<button data-index="'+i+'" aria-label="'+esc(x.name)+'" aria-pressed="'+(i===featured)+'"></button>').join('')+
       '</div><button data-shift="1" aria-label="Next featured tip">'+icon('right',16)+'</button></div>';
@@ -178,7 +181,7 @@
   function card(a){
     const story=storyFor(a),art=story?.key||custom[a.id]||pictures[a.topic]||'book', guides=page==='guides';
     const date=a.date?new Date(a.date+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}):'';
-    return '<article class="dd-card"><div class="dd-fig" aria-hidden="true">'+DD_diagram(art,1,true)+'</div>'+
+    return '<article class="dd-card"><div class="dd-fig" aria-hidden="true">'+preview(story,art)+'</div>'+
       '<div class="dd-meta">'+esc(a.topic)+'<span>·</span>'+ (guides?DD_frames.duration(story)+'s':a.minutes+' min read')+'</div>'+
       '<div class="dd-info"><h3><a href="'+esc(root+a.url)+'">'+esc(guides?story.name:a.title)+'</a></h3>'+
       '<p>'+esc(guides?story.summary:a.summary)+'</p></div>'+

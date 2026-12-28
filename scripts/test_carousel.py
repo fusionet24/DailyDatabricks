@@ -1,10 +1,12 @@
 """Run with python scripts/test_carousel.py. No workspace or network required."""
 
 from pathlib import Path
+from shutil import which
+import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 
-from generate_carousel import CODE_WIDTH, _code_pages, _font, generate_carousel
+from generate_carousel import CODE_WIDTH, SITE, _code_pages, _font, _guide_for, generate_carousel
 from qmd_parser import CodeBlock, parse_qmd
 
 
@@ -73,6 +75,37 @@ SELECT MAX(amount) FROM sales
                 generate_carousel(self.article, self.folder.name, indices)
         path = generate_carousel(self.article, self.folder.name, [2, 1])
         self.assertTrue(Path(path).read_bytes().startswith(b"%PDF-"))
+
+    def test_guide_matching(self):
+        for path, key in [
+            ("tips/Data Engineering/TimeBucket.qmd", "bucket"),
+            ("Tutorials/TellR-GettingStarted/index.qmd", "tellr"),
+            ("tips/Errors/INVALID_STATE.RESTORATION_PERIOD_EXPIRED .qmd", "undrop"),
+        ]:
+            self.assertEqual(_guide_for(SITE / path)["key"], key)
+        # A draft outside the site can have the same filename as a published article.
+        draft = self.article.rename(self.article.with_name("TimeBucket.qmd"))
+        self.assertIsNone(_guide_for(draft))
+        path = generate_carousel(draft, self.folder.name)
+        self.assertTrue(Path(path).read_bytes().startswith(b"%PDF-"))
+
+    def test_explicit_indices_override_reviewed_guide(self):
+        article = SITE / "tips/Performance/NOOP.qmd"
+        with self.assertRaisesRegex(SystemExit, "out of range"):
+            generate_carousel(article, self.folder.name, [0])
+        path = generate_carousel(article, self.folder.name, [1, 2])
+        self.assertTrue(Path(path).read_bytes().startswith(b"%PDF-"))
+
+    @unittest.skipUnless(all(which(t) for t in ("node", "inkscape", "pdfunite", "pdfinfo")),
+                         "Requires Node, Inkscape and Poppler")
+    def test_reviewed_pdf(self):
+        article = SITE / "tips/Data Engineering/TimeBucket.qmd"
+        folder = Path(self.folder.name) / "output folder"
+        pdf = Path(generate_carousel(article, folder))
+        self.assertEqual(pdf, folder / "TimeBucket-carousel.pdf")
+        self.assertEqual(list(folder.iterdir()), [pdf])
+        info = subprocess.check_output(["pdfinfo", str(pdf)], text=True)
+        self.assertRegex(info, r"(?m)^Pages:\s+5$")
 
 
 if __name__ == "__main__":
