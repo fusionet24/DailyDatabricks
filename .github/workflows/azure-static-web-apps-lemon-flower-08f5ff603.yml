@@ -109,11 +109,16 @@ jobs:
     - name: Output folder directories
       run: ls
     - name: Upload _site directory for deploy job
-      if: steps.render.outcome == 'success'
+      # The artifact only exists to hand the rendered site to the deploy job,
+      # so upload it under the same condition that job runs on, and keep it
+      # for three days rather than the default 90. Artifacts count
+      # against the account's Actions storage for as long as they are kept.
+      if: steps.render.outcome == 'success' && github.ref == 'refs/heads/main'
       uses: actions/upload-artifact@v4
       with:
           name: site_deployment
           path: site/_site
+          retention-days: 3
     - name: Fail the job if the render failed
       if: steps.render.outcome == 'failure'
       run: |
