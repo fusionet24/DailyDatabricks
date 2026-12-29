@@ -23,7 +23,16 @@ window.DD_STORIES = [
         "Replace a loop of renames with one",
         "dictionary and one DataFrame method."
       ],
-      "voice": "Your supplier sends three awkward column names. How many rename calls do you need?"
+      "voice": "Your supplier sends three awkward column names. How many rename calls do you need?",
+      "hook": [
+        "CustID   trnxAmt   pmtStatus",
+        "184      72.50     paid"
+      ],
+      "pen": "What’s trnxAmt?",
+      "focus": [
+        0,
+        "trnxAmt"
+      ]
     },
     {
       "seconds": 7,
@@ -58,7 +67,12 @@ window.DD_STORIES = [
         "A loop adds a projection for each rename",
         "to the initial logical plan."
       ],
-      "voice": "You could loop over the columns. But each rename adds another projection to the initial logical plan."
+      "voice": "You could loop over the columns. But each rename adds another projection to the initial logical plan.",
+      "focus": [
+        2,
+        1
+      ],
+      "pen": "Follow the 72.50."
     },
     {
       "seconds": 7,
@@ -82,7 +96,12 @@ window.DD_STORIES = [
         "Put the existing name on the left and",
         "the name you want on the right."
       ],
-      "voice": "Build one dictionary instead. Put each source name on the left and its new name on the right."
+      "voice": "Build one dictionary instead. Put each source name on the left and its new name on the right.",
+      "focus": [
+        2,
+        "\"amount\""
+      ],
+      "pen": "I’d call it amount."
     },
     {
       "seconds": 8,
@@ -106,7 +125,12 @@ window.DD_STORIES = [
         "Look for the extra s in Columns. The call",
         "returns a new DataFrame."
       ],
-      "voice": "Pass that dictionary to with Columns Renamed. Listen for the extra S in columns. The result is a new DataFrame."
+      "voice": "Pass that dictionary to with Columns Renamed. Listen for the extra S in columns. The result is a new DataFrame.",
+      "focus": [
+        0,
+        "withColumnsRenamed"
+      ],
+      "pen": "One projection here."
     },
     {
       "seconds": 8,
@@ -141,9 +165,15 @@ window.DD_STORIES = [
         "Spark ignores missing source names.",
         "Check the schema if a field is required."
       ],
-      "voice": "Same values, three readable names. Spark ignores missing source names, so check the schema if those fields are required."
+      "voice": "Same values, three readable names. Spark ignores missing source names, so check the schema if those fields are required.",
+      "focus": [
+        2,
+        1
+      ],
+      "pen": "Still 72.50."
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "windowfunctions",
@@ -158,33 +188,21 @@ window.DD_STORIES = [
   "source": "https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-qry-select-named-window",
   "scenes": [
     {
-      "seconds": 6,
+      "seconds": 4,
       "title": [
-        "One window,",
-        "two calculations."
+        "I need all",
+        "three sales."
       ],
-      "label": "Named windows",
+      "label": "sales",
       "note": [
-        "Show each sale alongside the total and",
-        "average for its product."
+        "I want the total and average",
+        "beside each sale."
       ],
-      "voice": "How do you add a total and an average to every sale, without grouping away the individual rows?"
-    },
-    {
-      "seconds": 7,
-      "title": [
-        "Keep each sale",
-        "in view."
-      ],
-      "flow": [
-        "3 sales",
-        "2 products"
-      ],
-      "label": "Input · sales",
+      "voice": "Two teas and a coffee. I need all three sales in the result.",
       "rows": [
         [
           "Product",
-          "Amount"
+          "Sale"
         ],
         [
           "Tea",
@@ -199,45 +217,95 @@ window.DD_STORIES = [
           "12"
         ]
       ],
-      "note": [
-        "Two sales of tea belong together.",
-        "Coffee has its own partition."
+      "pen": "Keep this £10 sale."
+    },
+    {
+      "seconds": 4,
+      "title": [
+        "Where’s",
+        "my £10?"
       ],
-      "voice": "Ten and thirty are tea sales. Twelve is a coffee sale. We want separate figures for each product."
+      "label": "GROUP BY product",
+      "note": [
+        "The tea total is right. Both sales",
+        "have collapsed into one row."
+      ],
+      "voice": "The total is right, but grouping by product has cost me a row.",
+      "flow": [
+        "3 sales",
+        "2 products"
+      ],
+      "rows": [
+        [
+          "Product",
+          "Sum",
+          "Avg"
+        ],
+        [
+          "Tea",
+          "40",
+          "20"
+        ],
+        [
+          "Coffee",
+          "12",
+          "12"
+        ]
+      ],
+      "pen": "Where’s the other row?"
+    },
+    {
+      "seconds": 4,
+      "title": [
+        "Let’s go",
+        "back a step."
+      ],
+      "label": "sales",
+      "note": [
+        "Keep the sales. Use a window",
+        "to decide which rows to add up."
+      ],
+      "voice": "Go back to the original sales. Both tea rows belong in the same window.",
+      "flow": [
+        "2 products",
+        "3 sales"
+      ],
+      "rows": [
+        [
+          "Product",
+          "Sale"
+        ],
+        [
+          "Tea",
+          "10"
+        ],
+        [
+          "Tea",
+          "30"
+        ],
+        [
+          "Coffee",
+          "12"
+        ]
+      ],
+      "pen": "These go together."
     },
     {
       "seconds": 7,
       "title": [
-        "Give the window",
-        "a name."
-      ],
-      "flow": [
-        "w",
-        "per product"
-      ],
-      "label": "Window definition",
-      "code": [
-        "WINDOW w AS (",
-        "  PARTITION BY product",
-        ")"
-      ],
-      "note": [
-        "With no ordering or frame, the aggregate",
-        "sees the whole product partition."
-      ],
-      "voice": "Name the window W. Partition by product. Without an ordering or frame, we get the whole partition."
-    },
-    {
-      "seconds": 8,
-      "title": [
-        "Reference it",
-        "twice."
-      ],
-      "flow": [
-        "OVER w",
-        "SUM + AVG"
+        "Name the",
+        "window once."
       ],
       "label": "Databricks SQL",
+      "note": [
+        "Both calculations use w. I only",
+        "have to define the partition once."
+      ],
+      "voice": "I’ve called the window w. It partitions by product. Both the sum and the average use that same definition.",
+      "flow": [
+        "WINDOW w",
+        "OVER w twice"
+      ],
       "code": [
         "SELECT product, amount,",
         "  SUM(amount) OVER w AS total,",
@@ -247,28 +315,29 @@ window.DD_STORIES = [
         "  PARTITION BY product",
         ");"
       ],
-      "note": [
-        "Both expressions use OVER w. Change",
-        "the partition in one place."
-      ],
-      "voice": "Use over W for both sum and average. Define W after the table name and both calculations share it."
+      "pen": "Same w, twice."
     },
     {
-      "seconds": 8,
+      "seconds": 5,
       "title": [
-        "Read across",
-        "each row."
-      ],
-      "flow": [
-        "10 + 30",
-        "40 total"
+        "There’s",
+        "my £10."
       ],
       "label": "Query result",
+      "note": [
+        "Both tea sales show £40 and £20.",
+        "Coffee has its own partition."
+      ],
+      "voice": "There’s my tenner, right next to the forty pound total and twenty pound average.",
+      "flow": [
+        "10 + 30",
+        "40 total, 20 average"
+      ],
       "rows": [
         [
           "Product",
-          "Amount",
-          "Total",
+          "Sale",
+          "Sum",
           "Avg"
         ],
         [
@@ -290,13 +359,10 @@ window.DD_STORIES = [
           "12"
         ]
       ],
-      "note": [
-        "Both tea rows show 40 and 20. The",
-        "three original sales are still visible."
-      ],
-      "voice": "The tea sales total forty and average twenty. Coffee stays at twelve. We still have all three rows."
+      "pen": "All three sales."
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "userMetdataData",
@@ -321,7 +387,20 @@ window.DD_STORIES = [
         "Put a run ID on the commit so you can",
         "trace a write from table history."
       ],
-      "voice": "A row looks wrong. You know the table version, but which pipeline run wrote it?"
+      "voice": "A row looks wrong. You know the table version, but which pipeline run wrote it?",
+      "hook": [
+        "orders   v18   WRITE",
+        "orders   v17   WRITE"
+      ],
+      "pen": "Both say WRITE.",
+      "focus": [
+        1,
+        "WRITE"
+      ],
+      "compare": [
+        0,
+        "WRITE"
+      ]
     },
     {
       "seconds": 7,
@@ -345,7 +424,12 @@ window.DD_STORIES = [
         "Use the ID from your pipeline. Here the",
         "example run is orders-42."
       ],
-      "voice": "Take the run ID from your pipeline. We’ll call ours orders forty-two. Start an append to a Delta table."
+      "voice": "Take the run ID from your pipeline. We’ll call ours orders forty-two. Start an append to a Delta table.",
+      "focus": [
+        0,
+        "orders-42"
+      ],
+      "pen": "Keep the 42 handy."
     },
     {
       "seconds": 7,
@@ -368,7 +452,12 @@ window.DD_STORIES = [
         "This option applies to this write. It also",
         "works on serverless compute."
       ],
-      "voice": "Set the user metadata option to the run ID, then save the table. The label goes on this specific commit."
+      "voice": "Set the user metadata option to the run ID, then save the table. The label goes on this specific commit.",
+      "focus": [
+        1,
+        "userMetadata"
+      ],
+      "pen": "Spelling counts here."
     },
     {
       "seconds": 8,
@@ -388,7 +477,12 @@ window.DD_STORIES = [
         "Look for version, operation and",
         "userMetadata in the result."
       ],
-      "voice": "Run describe history on orders. The newest commits come first. Look for the version, the operation and the user metadata column."
+      "voice": "Run describe history on orders. The newest commits come first. Look for the version, the operation and the user metadata column.",
+      "focus": [
+        0,
+        "DESCRIBE HISTORY"
+      ],
+      "pen": "Newest first."
     },
     {
       "seconds": 8,
@@ -427,9 +521,15 @@ window.DD_STORIES = [
         "Version 18 came from orders-42. No",
         "extra column in the orders table."
       ],
-      "voice": "There it is. Version eighteen came from orders forty-two. We can trace the write without adding a column to the orders table."
+      "voice": "There it is. Version eighteen came from orders forty-two. We can trace the write without adding a column to the orders table.",
+      "focus": [
+        1,
+        2
+      ],
+      "pen": "There’s our 42."
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "TimeBucket",
@@ -444,118 +544,140 @@ window.DD_STORIES = [
   "source": "https://learn.microsoft.com/en-us/azure/databricks/sql/language-manual/functions/time_bucket",
   "scenes": [
     {
-      "seconds": 6,
+      "seconds": 4,
       "title": [
-        "One second,",
-        "two buckets?"
+        "One second",
+        "apart."
       ],
-      "label": "time_bucket",
+      "label": "Requests · UTC",
       "note": [
-        "The batch starts at 09:05. Where do",
-        "requests around 09:15 belong?"
+        "The batch started at 09:05.",
+        "These two belong together."
       ],
-      "voice": "Two requests arrive a second apart. Should they appear in separate reporting windows?"
+      "voice": "A second apart. Same batch. Surely these go in the same bucket?",
+      "rows": [
+        [
+          "Request",
+          "Latency"
+        ],
+        [
+          "09:14:59",
+          "95 ms"
+        ],
+        [
+          "09:15:00",
+          "880 ms"
+        ]
+      ],
+      "pen": "Same batch."
     },
     {
-      "seconds": 7,
+      "seconds": 5,
       "title": [
-        "Check the",
-        "boundary."
+        "Two different",
+        "buckets?"
       ],
-      "label": "Default buckets · UTC",
+      "label": "15-minute buckets · UTC",
       "note": [
-        "At exactly 09:15, a new window opens.",
-        "09:14:59 belongs to the earlier one."
+        "The default boundary is 09:15.",
+        "The second request is right on it."
       ],
-      "voice": "With the usual quarter hours, the second request lands exactly on the next boundary.",
+      "voice": "At exactly quarter past, the next bucket opens. That splits the batch.",
       "flow": [
-        "09:15:00",
-        "new window"
+        "09:14:59",
+        "09:15:00"
       ],
       "rows": [
         [
           "Request",
-          "Start",
-          "Latency (ms)"
+          "Starts at"
         ],
         [
           "09:14:59",
-          "09:00",
-          "95"
+          "09:00"
         ],
         [
           "09:15:00",
-          "09:15",
-          "880"
+          "09:15"
         ],
         [
           "09:22:30",
-          "09:15",
-          "140"
+          "09:15"
         ]
-      ]
+      ],
+      "pen": "Right on the boundary."
     },
     {
-      "seconds": 7,
-      "title": [
-        "Set the",
-        "width."
-      ],
-      "label": "Databricks SQL",
-      "note": [
-        "Use a constant interval. Each result",
-        "is the start of its window."
-      ],
-      "voice": "Pass fifteen minutes and the request timestamp to time bucket. That gives each request a start time.",
-      "flow": [
-        "timestamp",
-        "window start"
-      ],
-      "code": [
-        "SELECT time_bucket(",
-        "  INTERVAL '15' MINUTE,",
-        "  request_at",
-        ") AS start_at",
-        "FROM requests;"
-      ]
-    },
-    {
-      "seconds": 8,
+      "seconds": 4,
       "title": [
         "Move the",
-        "start."
+        "boundary."
       ],
-      "label": "Databricks SQL",
+      "label": "Window starts · UTC",
       "note": [
-        "The third argument anchors the grid.",
-        "The interval stays at 15 minutes."
+        "Start five minutes later.",
+        "Keep the width at 15 minutes."
       ],
-      "voice": "The batch starts five minutes past the hour. Add a fixed timestamp with that offset.",
+      "voice": "Slide the boundaries along five minutes. The requests stay put.",
       "flow": [
         "09:00",
         "09:05"
+      ],
+      "rows": [
+        [
+          "Default",
+          "Shifted"
+        ],
+        [
+          "09:00",
+          "09:05"
+        ],
+        [
+          "09:15",
+          "09:20"
+        ]
+      ],
+      "pen": "Still 15 minutes."
+    },
+    {
+      "seconds": 6,
+      "title": [
+        "Set the",
+        "origin."
+      ],
+      "label": "Databricks SQL",
+      "note": [
+        "The third argument sets the grid.",
+        "Here it starts at five past."
+      ],
+      "voice": "The third argument sets the origin. Five past the hour gives us the offset we need.",
+      "flow": [
+        "00:05:00",
+        "5 minutes later"
       ],
       "code": [
         "SELECT time_bucket(",
         "  INTERVAL '15' MINUTE,",
         "  request_at,",
-        "  TIMESTAMP '1970-01-01 00:05:00'",
+        "  TIMESTAMP",
+        "    '1970-01-01 00:05:00'",
         ") AS start_at",
         "FROM requests;"
-      ]
+      ],
+      "pen": "That’s the offset."
     },
     {
-      "seconds": 8,
+      "seconds": 5,
       "title": [
-        "Now the pair",
-        "stays together."
+        "Back in the",
+        "same batch."
       ],
       "label": "Shifted buckets · UTC",
       "note": [
-        "Both requests land in the 09:05 slot.",
-        "The next window starts at 09:20."
+        "The pair now share the 09:05 start.",
+        "09:22:30 goes in the next bucket."
       ],
-      "voice": "Both requests now belong to the same batch. The later request falls into the next window.",
+      "voice": "Both requests now land at nine oh five. The next bucket starts at nine twenty.",
       "flow": [
         "2 requests",
         "09:05"
@@ -563,27 +685,25 @@ window.DD_STORIES = [
       "rows": [
         [
           "Request",
-          "Start",
-          "Latency (ms)"
+          "Starts at"
         ],
         [
           "09:14:59",
-          "09:05",
-          "95"
+          "09:05"
         ],
         [
           "09:15:00",
-          "09:05",
-          "880"
+          "09:05"
         ],
         [
           "09:22:30",
-          "09:20",
-          "140"
+          "09:20"
         ]
-      ]
+      ],
+      "pen": "Same start time."
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "Transactions",
@@ -608,7 +728,17 @@ window.DD_STORIES = [
         "The log insert ran before the debit.",
         "Will the log entry roll back too?"
       ],
-      "voice": "What happens to the audit row if the last write in a transfer fails?"
+      "voice": "What happens to the audit row if the last write in a transfer fails?",
+      "hook": [
+        "Grace     225",
+        "Debit     500",
+        "CHECK failed"
+      ],
+      "pen": "Did Ada get paid?",
+      "focus": [
+        2,
+        "failed"
+      ]
     },
     {
       "seconds": 7,
@@ -643,7 +773,12 @@ window.DD_STORIES = [
           "Transfer log rows",
           "1"
         ]
-      ]
+      ],
+      "focus": [
+        1,
+        1
+      ],
+      "pen": "Ada starts at 400."
     },
     {
       "seconds": 7,
@@ -665,7 +800,12 @@ window.DD_STORIES = [
         "ALTER TABLE accounts",
         "  ADD CONSTRAINT non_negative",
         "  CHECK (balance >= 0);"
-      ]
+      ],
+      "focus": [
+        2,
+        "balance >= 0"
+      ],
+      "pen": "Zero would pass."
     },
     {
       "seconds": 8,
@@ -691,7 +831,12 @@ window.DD_STORIES = [
         "UPDATE accounts SET balance=",
         "  balance - 500 WHERE id = 2;",
         "END;"
-      ]
+      ],
+      "focus": [
+        3,
+        "balance + 500"
+      ],
+      "pen": "Ada’s credit is here."
     },
     {
       "seconds": 8,
@@ -730,9 +875,15 @@ window.DD_STORIES = [
           "1",
           "1"
         ]
-      ]
+      ],
+      "focus": [
+        1,
+        2
+      ],
+      "pen": "Still 400. Good."
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "FineGrainedDMLPrivileges",
@@ -757,7 +908,20 @@ window.DD_STORIES = [
         "An ingestion job needs to add orders.",
         "Check what else its grants allow."
       ],
-      "voice": "If your loader can append an order, can it also replace the whole table?"
+      "voice": "If your loader can append an order, can it also replace the whole table?",
+      "hook": [
+        "INSERT INTO orders",
+        "INSERT OVERWRITE orders"
+      ],
+      "pen": "Same permission?",
+      "focus": [
+        1,
+        "OVERWRITE"
+      ],
+      "compare": [
+        0,
+        "INTO"
+      ]
     },
     {
       "seconds": 7,
@@ -792,7 +956,12 @@ window.DD_STORIES = [
           "orders",
           "SELECT"
         ]
-      ]
+      ],
+      "focus": [
+        3,
+        1
+      ],
+      "pen": "Can we read it back?"
     },
     {
       "seconds": 7,
@@ -814,7 +983,12 @@ window.DD_STORIES = [
         "GRANT SELECT, INSERT",
         "ON TABLE main.dml_demo.orders",
         "TO `order-loaders`;"
-      ]
+      ],
+      "focus": [
+        0,
+        "INSERT"
+      ],
+      "pen": "Leave MODIFY out."
     },
     {
       "seconds": 8,
@@ -839,7 +1013,12 @@ window.DD_STORIES = [
         "SELECT *",
         "FROM main.dml_demo.orders",
         "WHERE order_id = 1;"
-      ]
+      ],
+      "focus": [
+        1,
+        "'Acme'"
+      ],
+      "pen": "Look for Acme."
     },
     {
       "seconds": 8,
@@ -874,9 +1053,15 @@ window.DD_STORIES = [
           "DELETE",
           "Denied"
         ]
-      ]
+      ],
+      "focus": [
+        2,
+        1
+      ],
+      "pen": "Acme stays put."
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "WorkspaceDefaults",
@@ -901,7 +1086,20 @@ window.DD_STORIES = [
         "You set an hour for the workspace.",
         "A query stops after five minutes."
       ],
-      "voice": "Your workspace allows an hour. Why would a query time out after five minutes?"
+      "voice": "Your workspace allows an hour. Why would a query time out after five minutes?",
+      "hook": [
+        "Workspace     3600 s",
+        "Timed out at   300 s"
+      ],
+      "pen": "Where’s my hour?",
+      "focus": [
+        1,
+        "300 s"
+      ],
+      "compare": [
+        0,
+        "3600 s"
+      ]
     },
     {
       "seconds": 7,
@@ -936,7 +1134,12 @@ window.DD_STORIES = [
           "Session",
           "300"
         ]
-      ]
+      ],
+      "focus": [
+        3,
+        1
+      ],
+      "pen": "That’s our five mins."
     },
     {
       "seconds": 7,
@@ -956,7 +1159,12 @@ window.DD_STORIES = [
       ],
       "code": [
         "SET STATEMENT_TIMEOUT = 300;"
-      ]
+      ],
+      "focus": [
+        0,
+        "300"
+      ],
+      "pen": "Just this session."
     },
     {
       "seconds": 8,
@@ -976,6 +1184,15 @@ window.DD_STORIES = [
       ],
       "code": [
         "RESET STATEMENT_TIMEOUT;"
+      ],
+      "focus": [
+        0,
+        "RESET"
+      ],
+      "pen": "Back to an hour?",
+      "rewind": "Undo the test",
+      "before": [
+        "SET STATEMENT_TIMEOUT = 300;"
       ]
     },
     {
@@ -1015,9 +1232,15 @@ window.DD_STORIES = [
           "Unset",
           "60 min"
         ]
-      ]
+      ],
+      "focus": [
+        2,
+        2
+      ],
+      "pen": "Only fifteen!"
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "LakeflowJobsSystemTables",
@@ -1042,7 +1265,17 @@ window.DD_STORIES = [
         "A long run spans several rows.",
         "Where does the failure show up?"
       ],
-      "voice": "Three timeline rows can describe a single run. Which one tells you it failed?"
+      "voice": "Three timeline rows can describe a single run. Which one tells you it failed?",
+      "hook": [
+        "Run 42    10:00   NULL",
+        "Run 42    11:00   NULL",
+        "Run 42    11:12   FAILED"
+      ],
+      "pen": "When did it fail?",
+      "focus": [
+        2,
+        "11:12"
+      ]
     },
     {
       "seconds": 7,
@@ -1081,7 +1314,12 @@ window.DD_STORIES = [
           "11:12",
           "FAILED"
         ]
-      ]
+      ],
+      "focus": [
+        2,
+        2
+      ],
+      "pen": "Still running here."
     },
     {
       "seconds": 7,
@@ -1105,7 +1343,12 @@ window.DD_STORIES = [
         "FROM",
         " system.lakeflow.job_run_timeline",
         "WHERE result_state = 'FAILED'"
-      ]
+      ],
+      "focus": [
+        4,
+        "'FAILED'"
+      ],
+      "pen": "Both NULLs drop out."
     },
     {
       "seconds": 8,
@@ -1128,7 +1371,12 @@ window.DD_STORIES = [
         "    current_timestamp()",
         "    - INTERVAL 24 HOURS",
         "ORDER BY period_end_time DESC;"
-      ]
+      ],
+      "focus": [
+        0,
+        "period_end_time"
+      ],
+      "pen": "Count it at 11:12."
     },
     {
       "seconds": 8,
@@ -1163,9 +1411,15 @@ window.DD_STORIES = [
           "End time",
           "11:12 UTC"
         ]
-      ]
+      ],
+      "focus": [
+        1,
+        1
+      ],
+      "pen": "Job 8, run 42."
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "MetadataDriven",
@@ -1190,7 +1444,20 @@ window.DD_STORIES = [
         "Check which names appear in dev",
         "but are missing from production."
       ],
-      "voice": "Both environments have a sales schema. Do they contain the same tables and views?"
+      "voice": "Both environments have a sales schema. Do they contain the same tables and views?",
+      "hook": [
+        "dev.sales     2 objects",
+        "prod.sales    2 objects"
+      ],
+      "pen": "Looks like a match.",
+      "focus": [
+        1,
+        "2 objects"
+      ],
+      "compare": [
+        0,
+        "2 objects"
+      ]
     },
     {
       "seconds": 7,
@@ -1225,7 +1492,12 @@ window.DD_STORIES = [
           "2 objects",
           "2 objects"
         ]
-      ]
+      ],
+      "focus": [
+        2,
+        1
+      ],
+      "pen": "Hang on. Returns?"
     },
     {
       "seconds": 7,
@@ -1249,7 +1521,12 @@ window.DD_STORIES = [
         "    tabs = cat.listTables(schema)",
         "    return {t.name for t in tabs",
         "            if not t.isTemporary}"
-      ]
+      ],
+      "focus": [
+        4,
+        "not t.isTemporary"
+      ],
+      "pen": "Skip my scratch view."
     },
     {
       "seconds": 8,
@@ -1273,6 +1550,16 @@ window.DD_STORIES = [
         "",
         "print(dev - prod)",
         "print(prod - dev)"
+      ],
+      "focus": [
+        3,
+        "dev - prod"
+      ],
+      "pen": "Which side is first?",
+      "rewind": "Check those counts",
+      "before": [
+        "len(dev) == len(prod)",
+        "True"
       ]
     },
     {
@@ -1308,9 +1595,15 @@ window.DD_STORIES = [
           "Both",
           "orders"
         ]
-      ]
+      ],
+      "focus": [
+        1,
+        1
+      ],
+      "pen": "Was refunds renamed?"
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "INVALID_STATE.RESTORATION_PERIOD_EXPIRED",
@@ -1335,7 +1628,20 @@ window.DD_STORIES = [
         "Two deleted tables were called orders.",
         "How do you recover the earlier one?"
       ],
-      "voice": "Two dropped tables share a name. How do you recover the earlier one?"
+      "voice": "Two dropped tables share a name. How do you recover the earlier one?",
+      "hook": [
+        "09:10  DROP TABLE orders",
+        "11:35  DROP TABLE orders"
+      ],
+      "pen": "We need the first one.",
+      "focus": [
+        0,
+        "09:10"
+      ],
+      "compare": [
+        1,
+        "11:35"
+      ]
     },
     {
       "seconds": 7,
@@ -1356,7 +1662,12 @@ window.DD_STORIES = [
       "code": [
         "SHOW TABLES DROPPED",
         "IN main.sales;"
-      ]
+      ],
+      "focus": [
+        1,
+        "main.sales"
+      ],
+      "pen": "Right schema?"
     },
     {
       "seconds": 7,
@@ -1395,7 +1706,12 @@ window.DD_STORIES = [
           "08:45",
           "713c"
         ]
-      ]
+      ],
+      "focus": [
+        2,
+        2
+      ],
+      "pen": "Starts with a62f."
     },
     {
       "seconds": 8,
@@ -1416,7 +1732,12 @@ window.DD_STORIES = [
       "code": [
         "UNDROP TABLE WITH ID",
         "  '<full-table-uuid>';"
-      ]
+      ],
+      "focus": [
+        1,
+        "<full-table-uuid>"
+      ],
+      "pen": "Keep the quotes."
     },
     {
       "seconds": 8,
@@ -1451,9 +1772,15 @@ window.DD_STORIES = [
           "PK / FK constraints",
           "Recreate"
         ]
-      ]
+      ],
+      "focus": [
+        3,
+        1
+      ],
+      "pen": "Did the PK come back?"
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "Brickster-GettingStarted",
@@ -1478,7 +1805,17 @@ window.DD_STORIES = [
         "Count sales on a SQL warehouse and",
         "bring the top ten products into R."
       ],
-      "voice": "How many rows need to reach your laptop for a top ten report?"
+      "voice": "How many rows need to reach your laptop for a top ten report?",
+      "hook": [
+        "sales_transactions",
+        "GROUP BY product",
+        "LIMIT 10"
+      ],
+      "pen": "Where do we count?",
+      "focus": [
+        2,
+        "10"
+      ]
     },
     {
       "seconds": 7,
@@ -1504,7 +1841,12 @@ window.DD_STORIES = [
         "  DatabricksSQL(),",
         "  warehouse_id = \"<id>\"",
         ")"
-      ]
+      ],
+      "focus": [
+        4,
+        "DatabricksSQL()"
+      ],
+      "pen": "Here’s the driver."
     },
     {
       "seconds": 7,
@@ -1529,7 +1871,12 @@ window.DD_STORIES = [
         ")",
         "",
         "sales <- tbl(con, I(path))"
-      ]
+      ],
+      "focus": [
+        5,
+        "tbl(con, I(path))"
+      ],
+      "pen": "No rows fetched yet."
     },
     {
       "seconds": 8,
@@ -1554,7 +1901,12 @@ window.DD_STORIES = [
         "  arrange(desc(rows),",
         "          product) %>%",
         "  head(10)"
-      ]
+      ],
+      "focus": [
+        5,
+        "head(10)"
+      ],
+      "pen": "Look for LIMIT 10."
     },
     {
       "seconds": 8,
@@ -1579,9 +1931,15 @@ window.DD_STORIES = [
         "nrow(result)",
         "",
         "dbDisconnect(con)"
-      ]
+      ],
+      "focus": [
+        2,
+        "collect(top)"
+      ],
+      "pen": "Now it lands in R."
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "UnitTests",
@@ -1596,122 +1954,140 @@ window.DD_STORIES = [
   "source": "https://docs.python.org/3/library/unittest.html",
   "scenes": [
     {
-      "seconds": 6,
+      "seconds": 4,
       "title": [
-        "Zero tests,",
-        "green job?"
+        "The tests",
+        "passed?"
       ],
-      "label": "Notebook tests",
+      "label": "Python · unittest",
       "note": [
-        "A test run can report success even",
-        "when it ran no tests at all."
+        "I checked the result and nearly",
+        "missed something."
       ],
-      "voice": "Your notebook says all tests passed. How many did it actually run?"
-    },
-    {
-      "seconds": 7,
-      "title": [
-        "Define a",
-        "test case."
-      ],
-      "label": "Notebook cell",
-      "note": [
-        "Run this cell first. Discovery only",
-        "sees classes in the live session."
-      ],
-      "voice": "Define a small test case in the notebook. Here we check how a product code is cleaned.",
-      "flow": [
-        "\" tea \"",
-        "TEA"
-      ],
+      "voice": "The runner says it was successful. Before I trust it, how many tests ran?",
       "code": [
-        "import unittest as u",
+        "result = runner.run(suite)",
         "",
-        "class Codes(u.TestCase):",
-        "    def test_code(self):",
-        "        x = \" tea \".strip()",
-        "        self.assertEqual(",
-        "            x.upper(), \"TEA\")"
-      ]
+        "result.wasSuccessful()",
+        "True"
+      ],
+      "pen": "How many ran?"
     },
     {
-      "seconds": 7,
+      "seconds": 4,
       "title": [
-        "Find local",
-        "test classes."
+        "None of",
+        "them ran."
       ],
-      "label": "IPython",
+      "label": "Python · unittest",
       "note": [
-        "Take a snapshot first. Only keep",
-        "test classes from this module."
+        "I hadn’t run the cell that",
+        "defines the test class."
       ],
-      "voice": "Read the live namespace and keep local test classes. Taking a snapshot avoids changes during iteration.",
+      "voice": "Zero. I ran discovery before I’d defined the test class. There was nothing to fail.",
       "flow": [
-        "user_ns",
-        "Codes"
+        "True",
+        "0 tests"
       ],
       "code": [
-        "ns = get_ipython().user_ns",
-        "items = list(ns.values())",
-        "cases = {c for c in items",
-        "    if isinstance(c, type)",
-        "    and issubclass(c, u.TestCase)",
-        "    and c.__module__ == __name__}"
-      ]
+        "result.wasSuccessful()",
+        "True",
+        "",
+        "result.testsRun",
+        "0"
+      ],
+      "pen": "There’s the problem."
     },
     {
-      "seconds": 8,
+      "seconds": 5,
       "title": [
         "Run the",
-        "suite."
+        "class cell first."
       ],
-      "label": "Python unittest",
+      "label": "Notebook cell order",
       "note": [
-        "The loader finds test methods.",
-        "The runner reports what ran."
+        "Discovery can only find classes",
+        "in the current session."
       ],
-      "voice": "Let the loader find the test methods in each class. The runner returns a result object.",
+      "voice": "Run the test class cell first, rebuild the suite from the live notebook namespace, then run it again.",
       "flow": [
-        "Codes",
-        "1 test"
+        "Define tests",
+        "Rebuild suite"
       ],
-      "code": [
-        "find = u.TestLoader()",
-        "load = find.loadTestsFromTestCase",
-        "suite = u.TestSuite(",
-        "    load(c) for c in cases",
-        ")",
-        "runner = u.TextTestRunner()",
-        "result = runner.run(suite)"
-      ]
+      "rows": [
+        [
+          "Cell",
+          "Action"
+        ],
+        [
+          "01",
+          "Define the test class"
+        ],
+        [
+          "02",
+          "Build a fresh suite"
+        ],
+        [
+          "03",
+          "Run the suite"
+        ]
+      ],
+      "pen": "Order matters."
     },
     {
-      "seconds": 8,
+      "seconds": 5,
       "title": [
-        "Check both",
-        "conditions."
+        "Now I’ve got",
+        "a failure."
       ],
-      "label": "Job check",
+      "label": "test_multiplication",
       "note": [
-        "Our example runs one passing test.",
-        "An empty suite raises an error."
+        "Two tests ran. One failed.",
+        "Python repeats the string."
       ],
-      "voice": "Check the count as well as the outcome. Now an empty suite will fail the task.",
+      "voice": "One of the two tests now fails. Three times a string repeats it. The test expected a type error.",
       "flow": [
-        "0 tests",
-        "stop"
+        "2 tests",
+        "1 failure"
+      ],
+      "code": [
+        "multiply(3, \"world\")",
+        "",
+        "# Expected a TypeError",
+        "# Got this instead:",
+        "\"worldworldworld\""
+      ],
+      "pen": "Three copies."
+    },
+    {
+      "seconds": 6,
+      "title": [
+        "Check the",
+        "count as well."
+      ],
+      "label": "After runner.run(suite)",
+      "note": [
+        "Fail the job if no tests ran",
+        "or the suite was unsuccessful."
+      ],
+      "voice": "I check the count as well as the result. That catches an empty suite and a genuine failure.",
+      "flow": [
+        "0 tests or unsuccessful",
+        "Fail the job"
       ],
       "code": [
         "if result.testsRun == 0:",
         "    raise RuntimeError(",
-        "        \"No tests ran\"",
-        "    )",
+        "        \"No tests ran\")",
+        "",
         "if not result.wasSuccessful():",
         "    raise AssertionError(",
         "        \"Tests failed\")"
-      ]
+      ],
+      "pen": "Check both."
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "bindings",
@@ -1736,7 +2112,17 @@ window.DD_STORIES = [
         "Widgets return strings. Convert the",
         "value before you do any maths."
       ],
-      "voice": "A seven day window needs one extra day. Why does this notebook produce seventy one?"
+      "voice": "A seven day window needs one extra day. Why does this notebook produce seventy one?",
+      "hook": [
+        "days = \"7\"",
+        "days + \"1\"",
+        "'71'"
+      ],
+      "pen": "I expected eight.",
+      "focus": [
+        2,
+        "'71'"
+      ]
     },
     {
       "seconds": 7,
@@ -1761,7 +2147,12 @@ window.DD_STORIES = [
         "",
         "print(raw + \"1\")",
         "# 71"
-      ]
+      ],
+      "focus": [
+        4,
+        "raw + \"1\""
+      ],
+      "pen": "Spot the quotes."
     },
     {
       "seconds": 7,
@@ -1782,7 +2173,12 @@ window.DD_STORIES = [
       "code": [
         "params = w.getAll()",
         "raw = params[\"days\"]"
-      ]
+      ],
+      "focus": [
+        1,
+        "params[\"days\"]"
+      ],
+      "pen": "Still a string."
     },
     {
       "seconds": 8,
@@ -1808,6 +2204,16 @@ window.DD_STORIES = [
         "    )",
         "",
         "print(days + 1)"
+      ],
+      "focus": [
+        0,
+        "int(raw)"
+      ],
+      "pen": "Now we can add.",
+      "rewind": "Back to that 71",
+      "before": [
+        "print(raw + \"1\")",
+        "71"
       ]
     },
     {
@@ -1843,9 +2249,15 @@ window.DD_STORIES = [
           "\"abc\"",
           "Invalid integer"
         ]
-      ]
+      ],
+      "focus": [
+        3,
+        0
+      ],
+      "pen": "Fails at int()."
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "DownloadLinksInFileStore",
@@ -1870,7 +2282,15 @@ window.DD_STORIES = [
         "An Excel download link can hide an",
         "old dependency on DBFS root."
       ],
-      "voice": "Your notebook exports a spreadsheet. Where does the file behind that download link actually live?"
+      "voice": "Your notebook exports a spreadsheet. Where does the file behind that download link actually live?",
+      "hook": [
+        "/files/sales.xlsx"
+      ],
+      "pen": "Who put it there?",
+      "focus": [
+        0,
+        "/files/"
+      ]
     },
     {
       "seconds": 7,
@@ -1894,7 +2314,12 @@ window.DD_STORIES = [
         "",
         "# Legacy storage path",
         "dbfs:/FileStore/sales.xlsx"
-      ]
+      ],
+      "focus": [
+        4,
+        "FileStore"
+      ],
+      "pen": "Same workbook."
     },
     {
       "seconds": 7,
@@ -1920,7 +2345,12 @@ window.DD_STORIES = [
         "buf = BytesIO()",
         "book.save(buf)",
         "p.write_bytes(buf.getvalue())"
-      ]
+      ],
+      "focus": [
+        3,
+        "exports"
+      ],
+      "pen": "That’s the volume."
     },
     {
       "seconds": 8,
@@ -1955,7 +2385,12 @@ window.DD_STORIES = [
           "exports",
           "READ VOLUME"
         ]
-      ]
+      ],
+      "focus": [
+        3,
+        1
+      ],
+      "pen": "Who gets this grant?"
     },
     {
       "seconds": 8,
@@ -1990,9 +2425,15 @@ window.DD_STORIES = [
           "Volume",
           "exports"
         ]
-      ]
+      ],
+      "focus": [
+        3,
+        1
+      ],
+      "pen": "Find sales.xlsx here."
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "moremagics",
@@ -2017,7 +2458,15 @@ window.DD_STORIES = [
         "A quick cell can finish before",
         "Spark counts a single row."
       ],
-      "voice": "Your filter finished almost instantly. Did Spark actually count the matching rows yet?"
+      "voice": "Your filter finished almost instantly. Did Spark actually count the matching rows yet?",
+      "pen": "That was quick...",
+      "hook": [
+        "%time evens = df.filter(rule)"
+      ],
+      "focus": [
+        0,
+        "%time"
+      ]
     },
     {
       "seconds": 7,
@@ -2039,6 +2488,11 @@ window.DD_STORIES = [
         "df = spark.range(10000)",
         "rule = \"id % 2 = 0\"",
         "%time evens = df.filter(rule)"
+      ],
+      "pen": "Zero counts as even.",
+      "focus": [
+        1,
+        "id % 2 = 0"
       ]
     },
     {
@@ -2062,6 +2516,16 @@ window.DD_STORIES = [
         "",
         "# Expected count",
         "# 5000"
+      ],
+      "pen": "Half of 10,000.",
+      "focus": [
+        3,
+        "5000"
+      ],
+      "rewind": "Back to the timer",
+      "before": [
+        "%time evens = df.filter(rule)",
+        "# Count still unknown"
       ]
     },
     {
@@ -2083,6 +2547,11 @@ window.DD_STORIES = [
       "code": [
         "%%timeit -n 1 -r 3",
         "evens.count()"
+      ],
+      "pen": "Three goes at this.",
+      "focus": [
+        0,
+        "-r 3"
       ]
     },
     {
@@ -2118,9 +2587,15 @@ window.DD_STORIES = [
           "%%timeit here",
           "3 counts"
         ]
+      ],
+      "pen": "Was it warm by run 2?",
+      "focus": [
+        3,
+        1
       ]
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "Customcellmagics",
@@ -2145,7 +2620,16 @@ window.DD_STORIES = [
         "Give a familiar Spark command a",
         "shortcut in your Python notebook."
       ],
-      "voice": "You keep wrapping SQL queries in Python to inspect their plans. Can we shorten that?"
+      "voice": "You keep wrapping SQL queries in Python to inspect their plans. Can we shorten that?",
+      "pen": "I type this a lot.",
+      "hook": [
+        "df = spark.sql(sql)",
+        "df.explain(\"formatted\")"
+      ],
+      "focus": [
+        1,
+        "explain"
+      ]
     },
     {
       "seconds": 7,
@@ -2167,6 +2651,11 @@ window.DD_STORIES = [
         "sql = \"SELECT * FROM range(5)\"",
         "df = spark.sql(sql)",
         "df.explain(mode=\"formatted\")"
+      ],
+      "pen": "Keep this setting.",
+      "focus": [
+        2,
+        "formatted"
       ]
     },
     {
@@ -2193,6 +2682,11 @@ window.DD_STORIES = [
         "def plan(line, cell):",
         "    df = spark.sql(cell)",
         "    df.explain(\"formatted\")"
+      ],
+      "pen": "Let’s call it plan.",
+      "focus": [
+        4,
+        "plan"
       ]
     },
     {
@@ -2216,6 +2710,11 @@ window.DD_STORIES = [
         "SELECT id",
         "FROM range(5)",
         "WHERE id < 3"
+      ],
+      "pen": "Just 0, 1 and 2.",
+      "focus": [
+        3,
+        "id < 3"
       ]
     },
     {
@@ -2251,9 +2750,15 @@ window.DD_STORIES = [
           "Output field",
           "id"
         ]
+      ],
+      "pen": "There’s our WHERE.",
+      "focus": [
+        2,
+        1
       ]
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "IpythonEvents",
@@ -2278,7 +2783,17 @@ window.DD_STORIES = [
         "Report the outcome of each Python",
         "cell without copying the source."
       ],
-      "voice": "You want a quick signal after each notebook cell. How much information do you need?"
+      "voice": "You want a quick signal after each notebook cell. How much information do you need?",
+      "pen": "One line will do.",
+      "hook": [
+        "Cell 1    OK",
+        "Cell 2    FAILED",
+        "Cell 3    OK"
+      ],
+      "focus": [
+        1,
+        "FAILED"
+      ]
     },
     {
       "seconds": 7,
@@ -2302,6 +2817,11 @@ window.DD_STORIES = [
         "        print(\"OK\")",
         "    else:",
         "        print(\"FAILED\")"
+      ],
+      "pen": "False goes to FAILED.",
+      "focus": [
+        1,
+        "result.success"
       ]
     },
     {
@@ -2324,6 +2844,11 @@ window.DD_STORIES = [
         "events = get_ipython().events",
         "event = \"post_run_cell\"",
         "events.register(event, report)"
+      ],
+      "pen": "Wait till it’s done.",
+      "focus": [
+        1,
+        "post_run_cell"
       ]
     },
     {
@@ -2359,6 +2884,11 @@ window.DD_STORIES = [
           "5 * 2",
           "OK"
         ]
+      ],
+      "pen": "Divide by zero. Ouch.",
+      "focus": [
+        2,
+        0
       ]
     },
     {
@@ -2382,9 +2912,15 @@ window.DD_STORIES = [
         "",
         "# In the next cell",
         "# 2 + 3 returns 5"
+      ],
+      "pen": "Do this before edits.",
+      "focus": [
+        0,
+        "unregister"
       ]
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "IpythonWidgets",
@@ -2409,7 +2945,20 @@ window.DD_STORIES = [
         "Two folders can contain notebooks",
         "with exactly the same name."
       ],
-      "voice": "You have two notebooks called Orders. Which one are you looking at right now?"
+      "voice": "You have two notebooks called Orders. Which one are you looking at right now?",
+      "pen": "Which one is QA?",
+      "hook": [
+        "Tab 1    Orders",
+        "Tab 2    Orders"
+      ],
+      "focus": [
+        1,
+        "Orders"
+      ],
+      "compare": [
+        0,
+        "Orders"
+      ]
     },
     {
       "seconds": 7,
@@ -2440,6 +2989,11 @@ window.DD_STORIES = [
           "/Shared/qa/Orders",
           "Orders"
         ]
+      ],
+      "pen": "It’s the second one.",
+      "focus": [
+        2,
+        0
       ]
     },
     {
@@ -2463,6 +3017,11 @@ window.DD_STORIES = [
         "api = entry.entry_point",
         "nb = api.getDbutils().notebook()",
         "ctx = nb.getContext()"
+      ],
+      "pen": "Ask the open notebook.",
+      "focus": [
+        3,
+        "getContext()"
       ]
     },
     {
@@ -2486,6 +3045,11 @@ window.DD_STORIES = [
         "path = None",
         "if opt.isDefined():",
         "    path = opt.get()"
+      ],
+      "pen": "No path? Keep None.",
+      "focus": [
+        2,
+        "isDefined()"
       ]
     },
     {
@@ -2512,9 +3076,15 @@ window.DD_STORIES = [
         "    name = file.name",
         "",
         "# Example name is Orders"
+      ],
+      "pen": "There goes the folder.",
+      "focus": [
+        4,
+        "file.name"
       ]
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "context",
@@ -2539,7 +3109,16 @@ window.DD_STORIES = [
         "Check for a cluster ID without",
         "dumping the notebook context."
       ],
-      "voice": "You need to know if a cluster identifier is available. Why print the entire context?"
+      "voice": "You need to know if a cluster identifier is available. Why print the entire context?",
+      "pen": "All that for one ID?",
+      "hook": [
+        "ctx.toJson()",
+        "# Blocked on this compute"
+      ],
+      "focus": [
+        0,
+        "toJson()"
+      ]
     },
     {
       "seconds": 7,
@@ -2563,6 +3142,11 @@ window.DD_STORIES = [
         "ctx = (api.getDbutils()",
         "          .notebook()",
         "          .getContext())"
+      ],
+      "pen": "Keep ctx handy.",
+      "focus": [
+        4,
+        "getContext()"
       ]
     },
     {
@@ -2586,6 +3170,16 @@ window.DD_STORIES = [
         "",
         "raw = ctx.safeToJson()",
         "data = json.loads(raw)"
+      ],
+      "pen": "Mind the capital T.",
+      "focus": [
+        2,
+        "safeToJson()"
+      ],
+      "rewind": "That blocked call",
+      "before": [
+        "ctx.toJson()",
+        "# Blocked on this compute"
       ]
     },
     {
@@ -2608,6 +3202,11 @@ window.DD_STORIES = [
         "tags = data.get(\"tags\") or {}",
         "cluster = tags.get(\"clusterId\")",
         "print(bool(cluster))"
+      ],
+      "pen": "No tags? Start empty.",
+      "focus": [
+        0,
+        "or {}"
       ]
     },
     {
@@ -2643,9 +3242,15 @@ window.DD_STORIES = [
           "Empty string",
           "False"
         ]
+      ],
+      "pen": "Blank gives False too.",
+      "focus": [
+        3,
+        1
       ]
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "TransformVsWithColumns",
@@ -2670,7 +3275,16 @@ window.DD_STORIES = [
         "Use withColumns for the fields and",
         "transform to chain the steps."
       ],
-      "voice": "Two rows describe the same product. Why does Spark keep both when we drop duplicates?"
+      "voice": "Two rows describe the same product. Why does Spark keep both when we drop duplicates?",
+      "pen": "Why is tea in twice?",
+      "hook": [
+        "df.distinct().count()",
+        "# 3"
+      ],
+      "focus": [
+        1,
+        "3"
+      ]
     },
     {
       "seconds": 7,
@@ -2705,6 +3319,11 @@ window.DD_STORIES = [
           "Coffee",
           "CLOSED"
         ]
+      ],
+      "pen": "Spot the little t.",
+      "focus": [
+        2,
+        0
       ]
     },
     {
@@ -2731,6 +3350,16 @@ window.DD_STORIES = [
         "        \"status\":",
         "            F.lower(\"status\")",
         "    })"
+      ],
+      "pen": "OPEN and Open too.",
+      "focus": [
+        5,
+        "F.lower(\"status\")"
+      ],
+      "rewind": "Back to the two teas",
+      "before": [
+        "Tea     OPEN",
+        "tea     Open"
       ]
     },
     {
@@ -2757,6 +3386,11 @@ window.DD_STORIES = [
         "    df.transform(clean)",
         "      .transform(dedupe)",
         ")"
+      ],
+      "pen": "Now compare whole rows.",
+      "focus": [
+        5,
+        "transform(dedupe)"
       ]
     },
     {
@@ -2788,9 +3422,15 @@ window.DD_STORIES = [
           "coffee",
           "closed"
         ]
+      ],
+      "pen": "One tea, one coffee.",
+      "focus": [
+        1,
+        0
       ]
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "withColumns",
@@ -2815,7 +3455,20 @@ window.DD_STORIES = [
         "Each new field uses the same input.",
         "How deep does the plan need to be?"
       ],
-      "voice": "If all twenty new columns use the same input, why add them one at a time?"
+      "voice": "If all twenty new columns use the same input, why add them one at a time?",
+      "pen": "Can we lose the loop?",
+      "hook": [
+        "for k, v in cols.items():",
+        "  wide = wide.withColumn(k, v)"
+      ],
+      "focus": [
+        1,
+        "withColumn"
+      ],
+      "compare": [
+        0,
+        "for"
+      ]
     },
     {
       "seconds": 7,
@@ -2840,6 +3493,11 @@ window.DD_STORIES = [
         "    f\"plus_{i}\": df.id + i",
         "    for i in range(1, 21)",
         "}"
+      ],
+      "pen": "Stops just shy of 21.",
+      "focus": [
+        4,
+        "range(1, 21)"
       ]
     },
     {
@@ -2863,6 +3521,11 @@ window.DD_STORIES = [
         "    wide = wide.withColumn(k, v)",
         "",
         "wide.explain(\"extended\")"
+      ],
+      "pen": "Count the Projects.",
+      "focus": [
+        4,
+        "extended"
       ]
     },
     {
@@ -2888,6 +3551,16 @@ window.DD_STORIES = [
         "flat.select(",
         "    \"id\", \"plus_1\", \"plus_20\"",
         ").show()"
+      ],
+      "pen": "That extra s matters.",
+      "focus": [
+        0,
+        "withColumns"
+      ],
+      "rewind": "Back to the loop",
+      "before": [
+        "for k, v in cols.items():",
+        "  wide = wide.withColumn(k, v)"
       ]
     },
     {
@@ -2927,9 +3600,15 @@ window.DD_STORIES = [
           "20",
           "20"
         ]
+      ],
+      "pen": "Still 20 at the end.",
+      "focus": [
+        3,
+        2
       ]
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "ManagedMCPServers",
@@ -2954,7 +3633,16 @@ window.DD_STORIES = [
         "An agent needs daily sales totals.",
         "Check what else it can read."
       ],
-      "voice": "Your agent can answer a sales question. How do you check whether it can also see payroll?"
+      "voice": "Your agent can answer a sales question. How do you check whether it can also see payroll?",
+      "pen": "Who runs the query?",
+      "hook": [
+        "SELECT COUNT(*)",
+        "FROM demo.test.payroll"
+      ],
+      "focus": [
+        1,
+        "payroll"
+      ]
     },
     {
       "seconds": 7,
@@ -2985,6 +3673,11 @@ window.DD_STORIES = [
           "payroll",
           "Deny"
         ]
+      ],
+      "pen": "Even zero would fail.",
+      "focus": [
+        2,
+        1
       ]
     },
     {
@@ -3009,6 +3702,11 @@ window.DD_STORIES = [
         "for tool in page.tools:",
         "    print(tool.name)",
         "    print(tool.description)"
+      ],
+      "pen": "Which one runs SQL?",
+      "focus": [
+        4,
+        "tool.description"
       ]
     },
     {
@@ -3033,6 +3731,11 @@ window.DD_STORIES = [
         "",
         "SELECT COUNT(*)",
         "FROM demo.test.payroll;"
+      ],
+      "pen": "Only the table changes.",
+      "focus": [
+        4,
+        "payroll"
       ]
     },
     {
@@ -3068,9 +3771,15 @@ window.DD_STORIES = [
           "Payroll count",
           "Access denied"
         ]
+      ],
+      "pen": "This error is a pass.",
+      "focus": [
+        3,
+        1
       ]
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "TracesInUnityCatalog",
@@ -3095,7 +3804,21 @@ window.DD_STORIES = [
         "Search, ranking or generation? Look",
         "at the spans for one request."
       ],
-      "voice": "Your assistant took several seconds to answer. Was it the search, the ranking or the model?"
+      "voice": "Your assistant took several seconds to answer. Was it the search, the ranking or the model?",
+      "pen": "I blamed the model.",
+      "hook": [
+        "generate     800 ms",
+        "rank         120 ms",
+        "retrieve       ? ms"
+      ],
+      "focus": [
+        2,
+        "? ms"
+      ],
+      "compare": [
+        0,
+        "800 ms"
+      ]
     },
     {
       "seconds": 7,
@@ -3118,6 +3841,11 @@ window.DD_STORIES = [
         "print(",
         "   t.full_otel_spans_table_name",
         ")"
+      ],
+      "pen": "Copy all three parts.",
+      "focus": [
+        2,
+        "full_otel_spans_table_name"
       ]
     },
     {
@@ -3142,6 +3870,11 @@ window.DD_STORIES = [
         "",
         "-- start_time_unix_nano",
         "-- end_time_unix_nano"
+      ],
+      "pen": "See that nano?",
+      "focus": [
+        4,
+        "nano"
       ]
     },
     {
@@ -3168,6 +3901,11 @@ window.DD_STORIES = [
         "FROM main.ops.chat_otel_spans",
         "WHERE trace_id = 'YOUR_ID'",
         "ORDER BY ms DESC"
+      ],
+      "pen": "A million ns per ms.",
+      "focus": [
+        3,
+        "1e6"
       ]
     },
     {
@@ -3203,9 +3941,15 @@ window.DD_STORIES = [
           "rank",
           "120"
         ]
+      ],
+      "pen": "3.75x the model time.",
+      "focus": [
+        1,
+        1
       ]
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "TellR-GettingStarted",
@@ -3230,7 +3974,16 @@ window.DD_STORIES = [
         "What should a slide labelled units",
         "sold actually show?"
       ],
-      "voice": "A customer buys four buns in one go. Does the chart show one sale or four units?"
+      "voice": "A customer buys four buns in one go. Does the chart show one sale or four units?",
+      "pen": "Where are the other 4?",
+      "hook": [
+        "Units sold",
+        "Buns     3"
+      ],
+      "focus": [
+        1,
+        "3"
+      ]
     },
     {
       "seconds": 7,
@@ -3265,6 +4018,11 @@ window.DD_STORIES = [
           "Bun",
           "1"
         ]
+      ],
+      "pen": "Four in one sale.",
+      "focus": [
+        1,
+        1
       ]
     },
     {
@@ -3300,6 +4058,11 @@ window.DD_STORIES = [
           "Deck prompt",
           "Sales review"
         ]
+      ],
+      "pen": "Save the brief here.",
+      "focus": [
+        3,
+        1
       ]
     },
     {
@@ -3323,6 +4086,11 @@ window.DD_STORIES = [
         "Use one bar per product.",
         "Sum the quantity field.",
         "Label the axis in units."
+      ],
+      "pen": "Which field gets added?",
+      "focus": [
+        2,
+        "quantity"
       ]
     },
     {
@@ -3358,9 +4126,20 @@ window.DD_STORIES = [
           "Chart label",
           "Units sold"
         ]
+      ],
+      "pen": "4 + 2 + 1 = 7",
+      "focus": [
+        2,
+        1
+      ],
+      "rewind": "Back to the bun chart",
+      "before": [
+        "Units sold",
+        "Buns     3"
       ]
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "managedIdentity",
@@ -3385,7 +4164,16 @@ window.DD_STORIES = [
         "Use an Access Connector for storage.",
         "Keep secrets out of the notebook."
       ],
-      "voice": "How can an analyst query sales files in Azure without putting a storage secret in their notebook?"
+      "voice": "How can an analyst query sales files in Azure without putting a storage secret in their notebook?",
+      "pen": "I’m just the analyst.",
+      "hook": [
+        "SELECT COUNT(*)",
+        "FROM main.sales.orders"
+      ],
+      "focus": [
+        1,
+        "main.sales.orders"
+      ]
     },
     {
       "seconds": 7,
@@ -3420,6 +4208,11 @@ window.DD_STORIES = [
           "Container",
           "sales"
         ]
+      ],
+      "pen": "Azure manages this one.",
+      "focus": [
+        2,
+        1
       ]
     },
     {
@@ -3455,6 +4248,11 @@ window.DD_STORIES = [
           "External table",
           "orders"
         ]
+      ],
+      "pen": "Give the path a name.",
+      "focus": [
+        2,
+        0
       ]
     },
     {
@@ -3477,6 +4275,11 @@ window.DD_STORIES = [
         "GRANT SELECT",
         "ON TABLE main.sales.orders",
         "TO analysts;"
+      ],
+      "pen": "Who gets to query it?",
+      "focus": [
+        2,
+        "analysts"
       ]
     },
     {
@@ -3498,9 +4301,15 @@ window.DD_STORIES = [
       "code": [
         "SELECT COUNT(*)",
         "FROM main.sales.orders"
+      ],
+      "pen": "No key to paste.",
+      "focus": [
+        1,
+        "main.sales.orders"
       ]
     }
-  ]
+  ],
+  "style": "review"
 },
 {
   "id": "NOOP",
@@ -3525,7 +4334,15 @@ window.DD_STORIES = [
         "Measure a transformation without",
         "keeping a second copy of the data."
       ],
-      "voice": "How do you run a Spark transformation end to end without keeping all the output files?"
+      "voice": "How do you run a Spark transformation end to end without keeping all the output files?",
+      "pen": "Do we need a copy?",
+      "hook": [
+        "out.write.parquet(test_path)"
+      ],
+      "focus": [
+        0,
+        "parquet"
+      ]
     },
     {
       "seconds": 7,
@@ -3548,6 +4365,11 @@ window.DD_STORIES = [
         "out = df.select(",
         "    (df.id * 2).alias(\"twice\")",
         ")"
+      ],
+      "pen": "I’m expecting 0, 2, 4.",
+      "focus": [
+        2,
+        "df.id * 2"
       ]
     },
     {
@@ -3571,6 +4393,11 @@ window.DD_STORIES = [
         "    .format(\"noop\")",
         "    .mode(\"overwrite\")",
         "    .save())"
+      ],
+      "pen": "No path to tidy up.",
+      "focus": [
+        3,
+        "save()"
       ]
     },
     {
@@ -3596,6 +4423,11 @@ window.DD_STORIES = [
         ")",
         "",
         "assert actual == [0, 2, 4]"
+      ],
+      "pen": "Sort before comparing.",
+      "focus": [
+        0,
+        "sorted"
       ]
     },
     {
@@ -3631,8 +4463,14 @@ window.DD_STORIES = [
           "Delta commit",
           "Real write"
         ]
+      ],
+      "pen": "What about commit time?",
+      "focus": [
+        3,
+        0
       ]
     }
-  ]
+  ],
+  "style": "review"
 }
 ];

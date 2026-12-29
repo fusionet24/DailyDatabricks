@@ -76,6 +76,7 @@
   }
 
   function frame(story, index, seconds=100, vertical=false) {
+    if(story.style==="review" && window.DD_review) return window.DD_review(story,index,seconds,vertical);
     const h=vertical?1920:1350,s=story.scenes[index],last=index===story.scenes.length-1;
     const y=vertical?164:0;
     const b=ease(seconds*2.2), start=index===0;

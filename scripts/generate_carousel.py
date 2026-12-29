@@ -5,16 +5,21 @@
     python scripts/generate_carousel.py site/tips/Performance/NOOP.qmd --list-code
     python scripts/generate_carousel.py site/tips/Performance/NOOP.qmd --code-index 2 3
 
-The cover, examples and takeaway share a masthead and progress rule. Long
-examples continue on subsequent pages. No Quarto cells are executed.
+Published guides use the website's reviewed slides by default. For other
+articles or explicit --code-index selections, the PDF uses visible examples
+from the article. No Quarto cells are executed.
 """
 
 import argparse
 from functools import lru_cache
+import json
 import os
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 import yaml
 from PIL import Image, ImageDraw, ImageFont
@@ -283,10 +288,58 @@ def _slide_summary(tip, points, page, total, start):
     return image
 
 
+def _guide_for(source):
+    """Match the full published path, including tutorial indexes and spaces."""
+    if source.suffix != ".qmd" or not source.is_relative_to(SITE) or not source.is_file():
+        return None
+
+    def records(name):
+        # Both data files are JSON arrays assigned to a window property.
+        data = (SITE / "assets" / f"{name}.js").read_text(encoding="utf-8")
+        return json.loads(data.split(f"window.DD_{name.upper()} =", 1)[1].strip().removesuffix(";"))
+
+    url = source.relative_to(SITE).with_suffix(".html").as_posix()
+    article = next((card for card in records("library") if card["url"] == url), None)
+    if article:
+        return next((story for story in records("stories") if story["id"] == article["id"]), None)
+    return None
+
+
+def _render_guide(guide, pdf_path):
+    """Keep the requested filename and export only the finished PDF."""
+    key = guide["key"]
+    renderer = Path(__file__).resolve().with_name("render_guides.cjs")
+    for tool in ("node", "inkscape", "pdfunite"):
+        if not shutil.which(tool):
+            sys.exit(f"Error: {tool} is required to export the reviewed slides. "
+                     "Use --code-index 1 to export the first article example instead.")
+    target = Path(pdf_path).absolute()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=target.parent) as folder:
+        subprocess.run(["node", str(renderer), folder, "--pdf", f"--only={key}"], check=True)
+        (Path(folder) / key / f"{key}.pdf").replace(target)
+
+
 def generate_carousel(qmd_path, output_dir=None, code_indices=None):
-    """Generate a PDF using 1-based indices into visible code blocks."""
-    tip = parse_qmd(qmd_path)
+    """Export a reviewed guide or use 1-based indices into visible code blocks."""
     source = Path(qmd_path).resolve()
+    out_dir = output_dir or OUTPUT_DIR
+    basename = source.parent.name if source.stem == "index" else source.stem.strip()
+    pdf_path = os.path.join(out_dir, f"{basename}-carousel.pdf")
+    guide = _guide_for(source) if not code_indices else None
+    if guide:
+        _render_guide(guide, pdf_path)
+        total = len(guide["scenes"])
+    else:
+        total = _render_examples(source, pdf_path, code_indices)
+    print(f"Carousel PDF saved to: {pdf_path}")
+    print(f"Total slides: {total}")
+    print(f"Dimensions: {W}x{H} px (LinkedIn portrait)")
+    return pdf_path
+
+
+def _render_examples(source, pdf_path, code_indices):
+    tip = parse_qmd(source)
     # Share the site's edited headline, summary and topic, where available.
     if source.is_relative_to(SITE) and COPY.exists():
         card = entry(source, yaml.safe_load(COPY.read_text(encoding="utf-8")) or {})
@@ -295,15 +348,15 @@ def generate_carousel(qmd_path, output_dir=None, code_indices=None):
             tip.description = card["summary"]
             tip.categories = [card["topic"]]
     if not tip.title:
-        sys.exit(f"Error: Could not parse title from {qmd_path}")
+        sys.exit(f"Error: Could not parse title from {source}")
     if code_indices and any(i < 1 or i > len(tip.code_blocks) for i in code_indices):
-        sys.exit(f"Error: --code-index out of range. {qmd_path} has {len(tip.code_blocks)} code blocks.")
+        sys.exit(f"Error: --code-index out of range. {source} has {len(tip.code_blocks)} code blocks.")
 
     blocks = [tip.code_blocks[i-1] for i in code_indices] if code_indices else tip.code_blocks[:1]
     examples = [spec for block in blocks for spec in _code_pages(block)]
     points = tip.summary_points or [tip.callout_text or tip.description]
     if not any(points):
-        sys.exit(f"Error: No summary, callout or description in {qmd_path}")
+        sys.exit(f"Error: No summary, callout or description in {source}")
     group_count = (len(points) + 2) // 3
     groups = [points[i*len(points)//group_count:(i+1)*len(points)//group_count]
               for i in range(group_count)]
@@ -315,16 +368,10 @@ def generate_carousel(qmd_path, output_dir=None, code_indices=None):
         slides.append(_slide_summary(tip, group, len(slides) + 1, total, next_point))
         next_point += len(group)
 
-    out_dir = output_dir or OUTPUT_DIR
-    os.makedirs(out_dir, exist_ok=True)
-    basename = source.parent.name if source.stem == "index" else source.stem.strip()
-    pdf_path = os.path.join(out_dir, f"{basename}-carousel.pdf")
+    Path(pdf_path).parent.mkdir(parents=True, exist_ok=True)
     slides[0].save(pdf_path, save_all=True, append_images=slides[1:],
                    resolution=150, quality=96, subsampling=0, title=tip.title)
-    print(f"Carousel PDF saved to: {pdf_path}")
-    print(f"Total slides: {len(slides)}")
-    print(f"Dimensions: {W}x{H} px (LinkedIn portrait)")
-    return pdf_path
+    return len(slides)
 
 
 def list_code_blocks(qmd_path):
@@ -341,7 +388,8 @@ def list_code_blocks(qmd_path):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Generate a LinkedIn carousel PDF from a .qmd tip file."
+        description="Export a reviewed LinkedIn carousel for a published guide. "
+                    "Other articles use the first visible code block."
     )
     parser.add_argument("qmd_file", help="Path to the .qmd tip file")
     parser.add_argument(
@@ -355,8 +403,8 @@ def main():
         nargs="+",
         default=None,
         metavar="N",
-        help="1-based code block indices to turn into slides, in order "
-             "(default: the first block). Use --list-code to see them.",
+        help="Build slides from these 1-based code blocks in order, overriding "
+             "any reviewed guide. Use --list-code to see them.",
     )
     parser.add_argument(
         "--list-code",
